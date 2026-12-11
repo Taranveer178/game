@@ -31,11 +31,23 @@ Once those variables are present, the app automatically switches from **Instant 
 
 ---
 
-## 3. Deploy to Cloudflare Pages
-1. Push this folder to GitHub/GitLab (or upload `dist/` via Wrangler).
-2. In **Cloudflare Dashboard → Workers & Pages → Create → Pages**:
-   - **Framework preset**: `Vite`
-   - **Build command**: `npm run build`
-   - **Build output directory**: `dist`
-   - **Environment variables**: Add your `VITE_FIREBASE_*` keys (optional if deploying as Instant Test Mode).
-3. `public/_redirects` (`/* /index.html 200`) is included so all React Router routes work seamlessly on Cloudflare Pages.
+## 3. Deploy to Cloudflare
+
+### Cloudflare Workers (recommended when creating a Worker)
+
+This project includes a Wrangler config and Worker entrypoint. The Worker serves Vite's `dist/` assets and routes unmatched page requests to `index.html` for React Router.
+
+- In **Workers & Pages → Create → Workers → Connect to Git**, use `npm run build` as the build command and `npx wrangler deploy` as the deploy command.
+- Set the `VITE_FIREBASE_*` variables in the build environment if using Firebase.
+- Or run `npm run deploy:worker` locally after authenticating with `npx wrangler login`.
+
+### Cloudflare Pages
+
+If creating a Pages project instead, use the **Pages** product (not Workers):
+
+- **Framework preset**: `Vite`
+- **Build command**: `npm run build`
+- **Build output directory**: `dist`
+- Add the `VITE_FIREBASE_*` build variables if using Firebase.
+
+`public/_redirects` (`/* /index.html 200`) handles client-side routes on Pages.
