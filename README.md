@@ -50,4 +50,4 @@ If creating a Pages project instead, use the **Pages** product (not Workers):
 - **Build output directory**: `dist`
 - Add the `VITE_FIREBASE_*` build variables if using Firebase.
 
-`public/_redirects` (`/* /index.html 200`) handles client-side routes on Pages.
+Cloudflare Pages serves the SPA fallback automatically when there is no top-level `404.html`.
