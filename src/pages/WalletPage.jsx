@@ -89,7 +89,7 @@ export default function WalletPage() {
                 key={f}
                 onClick={() => setFilter(f)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize border ${
-                  filter === f ? 'bg-violet-600/30 border-violet-500 text-white' : 'bg-white/[0.04] border-white/10 text-slate-400'
+                  filter === f ? 'bg-rose-500 border-rose-600 text-white' : 'bg-white border-slate-200 text-slate-600'
                 }`}
               >
                 {f}

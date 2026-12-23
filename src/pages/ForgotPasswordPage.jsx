@@ -21,14 +21,14 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#070913] flex items-center justify-center p-4">
+    <div className="min-h-screen bg-[#fff9e9] flex items-center justify-center p-4">
       <div className="w-full max-w-md glass-card p-8 space-y-4">
-        <Link to="/login" className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-white">
+        <Link to="/login" className="inline-flex items-center gap-1.5 text-xs text-slate-600 hover:text-slate-900">
           <ArrowLeft className="w-3.5 h-3.5" /> Back to Sign In
         </Link>
         <h1 className="font-display font-bold text-2xl">Reset Password</h1>
-        {msg && <div className="p-3 rounded-xl bg-emerald-500/15 text-emerald-300 text-sm">{msg}</div>}
-        {err && <div className="p-3 rounded-xl bg-rose-500/15 text-rose-300 text-sm">{err}</div>}
+        {msg && <div className="p-3 rounded-xl bg-emerald-50 text-emerald-800 text-sm">{msg}</div>}
+        {err && <div className="p-3 rounded-xl bg-rose-50 text-rose-700 text-sm">{err}</div>}
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="relative">
             <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-3.5" />
@@ -38,7 +38,7 @@ export default function ForgotPasswordPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white/[0.05] border border-white/10 text-sm"
+              className="w-full pl-10 pr-4 py-2.5 rounded-xl border text-sm"
             />
           </div>
           <button type="submit" className="btn-primary w-full">Send Reset Email</button>

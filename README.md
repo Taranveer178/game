@@ -1,4 +1,4 @@
-# NexusPlay — Cloudflare Pages + Firebase Edition
+# WePlay — Cloudflare Pages + Firebase Edition
 
 A ready-to-play, deploy-ready React + Vite + Tailwind CSS gaming platform built for **Cloudflare Pages** with **Firebase (Auth + Firestore)** and an **Instant Test Mode (AI Bots + localStorage)** so you can test and play all games immediately without any backend setup.
 
@@ -37,7 +37,9 @@ The existing project configuration enables **Firebase Live** by default; setting
 
 Only use Firebase's public Web App configuration in the frontend. Never put a service-account key or other private cloud keypair in client code or a `VITE_` variable.
 
-Live multiplayer rooms are shared through Firestore: the room browser updates as rooms open or fill, and players can join by room code. Live matches are two-player; Tic Tac Toe, Ludo, and Snake game state is synchronized to the room. Open public-room listings hide AI-only and already-started rooms. The app does not seed Firestore with demo rooms.
+Live multiplayer rooms are shared through Firestore: the room browser updates as rooms open or fill, and players can join using a five-character room code without hyphens. Live matches are two-player; Tic Tac Toe, Ludo, and Snake game state is synchronized to the room. Open public-room listings hide AI-only and already-started rooms. The app does not seed Firestore with demo rooms.
+
+Live Ludo and Tic Tac Toe turns have a 30-second timer. A missed turn passes to the next player; three consecutive missed turns forfeit the match. After a live Tic Tac Toe match, the second player must accept a rematch request before another round begins, or can leave the room. Leaving an active match through in-app navigation prompts the player to confirm a loss, then awards the win to the opponent. Ludo includes animated dice rolls, step-by-step token movement, and optional sound effects.
 
 Players can share their referral link from their profile. A new account created with a valid code earns 500 coins, and the referrer receives 500 coins as well. Firebase Live Mode applies the reward through the deployed callable function; local test mode applies it in local storage.
 

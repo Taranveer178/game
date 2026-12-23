@@ -43,20 +43,20 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#070913] flex items-center justify-center p-4">
-      <div className="w-full max-w-md glass-card p-8 space-y-5">
+    <div className="min-h-screen bg-[#fff9e9] flex items-center justify-center p-4">
+      <div className="w-full max-w-md glass-card p-6 sm:p-8 space-y-5">
         <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-violet-600 to-cyan-500 flex items-center justify-center shadow-neon">
+          <div className="w-11 h-11 rounded-xl bg-rose-500 flex items-center justify-center">
             <Gamepad2 className="w-6 h-6 text-white" />
           </div>
           <div>
             <h1 className="font-display font-bold text-2xl">Create Account</h1>
-            <p className="text-xs text-emerald-400">Receive 1,000 free welcome coins</p>
+            <p className="text-xs text-emerald-700">Receive 1,000 free welcome coins</p>
           </div>
         </div>
 
         {error && (
-          <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-sm">
+          <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm">
             {error}
           </div>
         )}
@@ -71,7 +71,7 @@ export default function RegisterPage() {
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               placeholder="Username"
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white/[0.05] border border-white/10 text-sm"
+              className="w-full pl-10 pr-4 py-2.5 rounded-xl border text-sm"
             />
           </div>
           <div className="relative">
@@ -82,7 +82,7 @@ export default function RegisterPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="Email address"
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white/[0.05] border border-white/10 text-sm"
+              className="w-full pl-10 pr-4 py-2.5 rounded-xl border text-sm"
             />
           </div>
           <div className="relative">
@@ -94,7 +94,7 @@ export default function RegisterPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Password (min 6 chars)"
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white/[0.05] border border-white/10 text-sm"
+              className="w-full pl-10 pr-4 py-2.5 rounded-xl border text-sm"
             />
           </div>
           <div className="relative">
@@ -104,7 +104,7 @@ export default function RegisterPage() {
               value={referralCode}
               onChange={(e) => setReferralCode(e.target.value.toUpperCase())}
               placeholder="Referral Code (Optional)"
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white/[0.05] border border-white/10 text-sm uppercase"
+              className="w-full pl-10 pr-4 py-2.5 rounded-xl border text-sm uppercase"
             />
           </div>
           <button type="submit" disabled={loading} className="btn-primary w-full flex items-center justify-center gap-2">
@@ -120,7 +120,7 @@ export default function RegisterPage() {
 
         <p className="text-center text-sm text-slate-400">
           Already registered?{' '}
-          <Link to="/login" className="text-violet-400 font-semibold">
+          <Link to="/login" className="text-rose-700 font-semibold">
             Sign in
           </Link>
         </p>

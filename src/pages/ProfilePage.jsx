@@ -47,7 +47,7 @@ export default function ProfilePage() {
       {message && <div className="p-3 rounded-xl bg-emerald-500/15 text-emerald-300 text-sm">{message}</div>}
 
       <div className="glass-card p-6 flex items-center gap-5">
-        <Avatar src={avatar || user?.avatar} alt={user?.username} className="w-20 h-20 rounded-2xl bg-slate-800" />
+        <Avatar src={avatar || user?.avatar} alt={user?.username} className="w-20 h-20 rounded-2xl bg-amber-100" />
         <div>
           <h2 className="font-display font-bold text-xl">{user?.username}</h2>
           <p className="text-xs text-slate-400">{user?.email}</p>

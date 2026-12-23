@@ -24,6 +24,10 @@ import {
 import { httpsCallable } from 'firebase/functions';
 import { auth, db, functions, googleProvider, isFirebaseConfigured } from './firebase';
 
+export const TURN_DURATION_SECONDS = 30;
+const TURN_DURATION_MS = TURN_DURATION_SECONDS * 1000;
+const MAX_CONSECUTIVE_TURN_TIMEOUTS = 3;
+
 const LS_KEYS = {
   USERS: 'nx_cf_users',
   CURRENT_UID: 'nx_cf_current_uid',
@@ -127,14 +131,14 @@ function ensureLocalSeed() {
   if (users.length === 0) {
     const admin = {
       id: 'local_admin_1',
-      userId: 'NXG-ADMIN1',
+      userId: 'WPG-ADMIN1',
       username: 'NexusAdmin',
       email: 'admin@nexusplay.local',
       password: 'Admin@123',
       role: 'admin',
       isBlocked: false,
       coinBalance: 5000,
-      referralCode: 'NX-ADMIN1',
+      referralCode: 'WP-ADMIN1',
       avatar: 'https://api.dicebear.com/9.x/bottts-neutral/svg?seed=NexusAdmin',
       lastDailyRewardAt: null,
       dailyStreak: 0,
@@ -179,13 +183,13 @@ export async function registerUser({ username, email, password, referralCode }) 
   if (isFirebaseConfigured) {
     const cred = await createUserWithEmailAndPassword(auth, email, password);
     const profile = {
-      userId: `NXG-${randCode(6)}`,
+      userId: `WPG-${randCode(6)}`,
       username: username.trim(),
       email: email.toLowerCase().trim(),
       role: 'user',
       isBlocked: false,
       coinBalance: 1000,
-      referralCode: `NX-${randCode(6)}`,
+      referralCode: `WP-${randCode(6)}`,
       referredByCode: referralCode?.trim().toUpperCase() || null,
       avatar: `https://api.dicebear.com/9.x/bottts-neutral/svg?seed=${encodeURIComponent(username.trim())}`,
       lastDailyRewardAt: null,
@@ -200,7 +204,7 @@ export async function registerUser({ username, email, password, referralCode }) 
       direction: 'credit',
       amount: 1000,
       balanceAfter: 1000,
-      description: 'Welcome bonus for joining NexusPlay',
+      description: 'Welcome bonus for joining WePlay',
       createdAt: new Date().toISOString(),
     });
     await applyReferralReward(profile.referredByCode);
@@ -214,14 +218,14 @@ export async function registerUser({ username, email, password, referralCode }) 
   }
   const newUser = {
     id: `local_${Date.now()}`,
-    userId: `NXG-${randCode(6)}`,
+    userId: `WPG-${randCode(6)}`,
     username: username.trim(),
     email: email.toLowerCase().trim(),
     password,
     role: 'user',
     isBlocked: false,
     coinBalance: 1000,
-    referralCode: `NX-${randCode(6)}`,
+    referralCode: `WP-${randCode(6)}`,
     referredByCode: referralCode?.trim().toUpperCase() || null,
     avatar: `https://api.dicebear.com/9.x/bottts-neutral/svg?seed=${encodeURIComponent(username.trim())}`,
     lastDailyRewardAt: null,
@@ -238,7 +242,7 @@ export async function registerUser({ username, email, password, referralCode }) 
     direction: 'credit',
     amount: 1000,
     balanceAfter: 1000,
-    description: 'Welcome bonus for joining NexusPlay',
+    description: 'Welcome bonus for joining WePlay',
     createdAt: new Date().toISOString(),
   });
 
@@ -334,13 +338,13 @@ export async function loginWithGoogle(referralCode = '') {
   const snap = await getDoc(ref);
   if (!snap.exists()) {
     const profile = {
-      userId: `NXG-${randCode(6)}`,
+      userId: `WPG-${randCode(6)}`,
       username: cred.user.displayName || `Player_${randCode(4)}`,
       email: cred.user.email,
       role: 'user',
       isBlocked: false,
       coinBalance: 1000,
-      referralCode: `NX-${randCode(6)}`,
+      referralCode: `WP-${randCode(6)}`,
       referredByCode: referralCode?.trim().toUpperCase() || null,
       avatar: '/avatars/neon-orbit.svg',
       lastDailyRewardAt: null,
@@ -357,7 +361,7 @@ export async function loginWithGoogle(referralCode = '') {
       direction: 'credit',
       amount: 1000,
       balanceAfter: 1000,
-      description: 'Welcome bonus for joining NexusPlay',
+      description: 'Welcome bonus for joining WePlay',
       createdAt: new Date().toISOString(),
     });
     await batch.commit();
@@ -556,7 +560,7 @@ export async function createOrJoinRoom({ gameType, tier = 'Classic', entryFee = 
     throw new Error(`You need ${entryFee} coins to enter this room`);
   }
 
-  const roomCode = randCode(6);
+  const roomCode = randCode(5);
   const players = [
     {
       userId: user.id,
@@ -646,13 +650,14 @@ export async function createOrJoinRoom({ gameType, tier = 'Classic', entryFee = 
 }
 
 export async function getRoomByIdOrCode(idOrCode) {
+  const normalizedRoomCode = idOrCode.trim().replace(/-/g, '').toUpperCase();
   let room = null;
   if (isFirebaseConfigured) {
     const byId = await getDoc(doc(db, 'rooms', idOrCode));
     if (byId.exists()) {
       room = { id: byId.id, ...byId.data() };
     } else {
-      const q = query(collection(db, 'rooms'), where('roomCode', '==', idOrCode.trim().toUpperCase()));
+      const q = query(collection(db, 'rooms'), where('roomCode', '==', normalizedRoomCode));
       const snap = await getDocs(q);
       if (!snap.empty) {
         const d = snap.docs[0];
@@ -661,7 +666,7 @@ export async function getRoomByIdOrCode(idOrCode) {
     }
   } else {
     const rooms = readLS(LS_KEYS.ROOMS, []);
-    room = rooms.find((r) => r.id === idOrCode || r.roomCode === idOrCode.trim().toUpperCase()) || null;
+    room = rooms.find((r) => r.id === idOrCode || r.roomCode === normalizedRoomCode) || null;
   }
 
   if (!room) throw new Error('Room not found');
@@ -775,13 +780,18 @@ export async function playTicTacToeMove(roomId, userId, cellIndex) {
     if (!room.players.some((player) => player.userId === userId)) throw new Error('You are not in this room');
     if (room.players.length < room.minPlayers) throw new Error('Waiting for another player to join');
 
+    const now = Date.now();
     const state = room.gameState || {
       board: Array(9).fill(null),
       turnSymbol: 'X',
       result: null,
       revision: 0,
+      turnExpiresAt: now + TURN_DURATION_MS,
+      timeoutCounts: {},
+      matchId: room.id,
     };
     if (state.result) throw new Error('This match has already ended');
+    if (state.turnExpiresAt && now >= state.turnExpiresAt) throw new Error('Your turn time has expired');
     const currentPlayerIndex = state.turnSymbol === 'X' ? 0 : 1;
     if (room.players[currentPlayerIndex]?.userId !== userId) throw new Error('Wait for your turn');
     if (!Number.isInteger(cellIndex) || cellIndex < 0 || cellIndex > 8 || state.board[cellIndex] !== null) {
@@ -805,13 +815,17 @@ export async function playTicTacToeMove(roomId, userId, cellIndex) {
       turnSymbol: result ? state.turnSymbol : state.turnSymbol === 'X' ? 'O' : 'X',
       result,
       revision: (state.revision || 0) + 1,
+      turnExpiresAt: result ? null : now + TURN_DURATION_MS,
+      timeoutCounts: { ...(state.timeoutCounts || {}), [userId]: 0 },
+      matchId: state.matchId || room.id,
     };
     transaction.update(roomRef, { gameState: nextState });
     return nextState;
   });
 }
 
-export async function resetTicTacToeGame(roomId, userId) {
+export async function initializeTicTacToeGame(roomId, userId) {
+  const newMatchId = doc(collection(db, 'matches')).id;
   return runTransaction(db, async (transaction) => {
     const roomRef = doc(db, 'rooms', roomId);
     const snapshot = await transaction.get(roomRef);
@@ -819,15 +833,153 @@ export async function resetTicTacToeGame(roomId, userId) {
     const room = snapshot.data();
     if (room.gameType !== 'tictactoe' || room.vsBot) throw new Error('This is not a live Tic Tac Toe room');
     if (!room.players.some((player) => player.userId === userId)) throw new Error('You are not in this room');
-    if (!room.gameState?.result) return room.gameState || null;
+    if (room.players.length < room.minPlayers) throw new Error('Waiting for another player to join');
+
+    const state = room.gameState || {
+      board: Array(9).fill(null),
+      turnSymbol: 'X',
+      result: null,
+      revision: 0,
+      timeoutCounts: {},
+    };
+    if (state.result || (state.turnExpiresAt && state.matchId)) return state;
+
+    const nextState = {
+      ...state,
+      turnExpiresAt: state.turnExpiresAt || Date.now() + TURN_DURATION_MS,
+      matchId: state.matchId || newMatchId,
+    };
+    transaction.update(roomRef, { gameState: nextState });
+    return nextState;
+  });
+}
+
+export async function expireTicTacToeTurn(roomId, expectedRevision) {
+  return runTransaction(db, async (transaction) => {
+    const roomRef = doc(db, 'rooms', roomId);
+    const snapshot = await transaction.get(roomRef);
+    if (!snapshot.exists()) throw new Error('Room not found');
+    const room = snapshot.data();
+    if (room.gameType !== 'tictactoe' || room.vsBot) throw new Error('This is not a live Tic Tac Toe room');
+
+    const state = room.gameState;
+    if (!state || state.result || (state.revision || 0) !== expectedRevision) return state || null;
+    if (!state.turnExpiresAt || Date.now() < state.turnExpiresAt) return state;
+
+    const currentPlayerIndex = state.turnSymbol === 'X' ? 0 : 1;
+    const currentPlayer = room.players[currentPlayerIndex];
+    if (!currentPlayer) throw new Error('The active player is missing from this room');
+    const timeoutCounts = {
+      ...(state.timeoutCounts || {}),
+      [currentPlayer.userId]: (state.timeoutCounts?.[currentPlayer.userId] || 0) + 1,
+    };
+    const timedOutCount = timeoutCounts[currentPlayer.userId];
+    const nextState = {
+      ...state,
+      revision: expectedRevision + 1,
+      timeoutCounts,
+      turnExpiresAt: Date.now() + TURN_DURATION_MS,
+    };
+
+    if (timedOutCount >= MAX_CONSECUTIVE_TURN_TIMEOUTS) {
+      const winnerIndex = currentPlayerIndex === 0 ? 1 : 0;
+      nextState.result = {
+        winnerSymbol: winnerIndex === 0 ? 'X' : 'O',
+        line: null,
+        isDraw: false,
+        reason: 'forfeit',
+      };
+      nextState.forfeitedUserId = currentPlayer.userId;
+      nextState.turnExpiresAt = null;
+      transaction.update(roomRef, {
+        gameState: nextState,
+        status: 'finished',
+        players: room.players.map((player) => (
+          player.userId === currentPlayer.userId ? { ...player, forfeited: true } : player
+        )),
+      });
+      return nextState;
+    }
+
+    nextState.turnSymbol = state.turnSymbol === 'X' ? 'O' : 'X';
+    transaction.update(roomRef, { gameState: nextState });
+    return nextState;
+  });
+}
+
+export async function requestTicTacToeRematch(roomId, userId) {
+  return runTransaction(db, async (transaction) => {
+    const roomRef = doc(db, 'rooms', roomId);
+    const snapshot = await transaction.get(roomRef);
+    if (!snapshot.exists()) throw new Error('Room not found');
+    const room = snapshot.data();
+    if (room.gameType !== 'tictactoe' || room.vsBot) throw new Error('This is not a live Tic Tac Toe room');
+    if (!room.players.some((player) => player.userId === userId)) throw new Error('You are not in this room');
+    if (room.status === 'finished') throw new Error('This room is closed');
+    if (!room.gameState?.result) throw new Error('The match must finish before requesting a rematch');
+    if (room.players.some((player) => player.forfeited)) {
+      throw new Error('A match ended by forfeit cannot be rematched in this room');
+    }
+
+    const request = room.rematchRequest;
+    if (request?.status === 'pending') {
+      if (request.requestedBy === userId) return request;
+      throw new Error('The other player has already requested a rematch');
+    }
+
+    const nextRequest = {
+      requestedBy: userId,
+      requestedAt: Date.now(),
+      status: 'pending',
+    };
+    transaction.update(roomRef, { rematchRequest: nextRequest });
+    return nextRequest;
+  });
+}
+
+export async function respondToTicTacToeRematch(roomId, userId, decision) {
+  if (decision !== 'accept' && decision !== 'leave') {
+    throw new Error('Choose whether to play again or leave the room');
+  }
+  const matchId = decision === 'accept' ? doc(collection(db, 'matches')).id : null;
+  return runTransaction(db, async (transaction) => {
+    const roomRef = doc(db, 'rooms', roomId);
+    const snapshot = await transaction.get(roomRef);
+    if (!snapshot.exists()) throw new Error('Room not found');
+    const room = snapshot.data();
+    if (room.gameType !== 'tictactoe' || room.vsBot) throw new Error('This is not a live Tic Tac Toe room');
+    if (!room.players.some((player) => player.userId === userId)) throw new Error('You are not in this room');
+
+    const request = room.rematchRequest;
+    if (request?.status !== 'pending' || request.requestedBy === userId) {
+      throw new Error('There is no rematch request waiting for you');
+    }
+    if (!room.gameState?.result) throw new Error('The match must finish before starting a rematch');
+
+    if (decision === 'leave') {
+      transaction.update(roomRef, {
+        rematchRequest: { ...request, status: 'declined', respondedBy: userId, respondedAt: Date.now() },
+        status: 'finished',
+      });
+      return null;
+    }
 
     const nextState = {
       board: Array(9).fill(null),
       turnSymbol: 'X',
       result: null,
       revision: (room.gameState.revision || 0) + 1,
+      turnExpiresAt: Date.now() + TURN_DURATION_MS,
+      timeoutCounts: {},
+      forfeitedUserId: null,
+      matchId,
     };
-    transaction.update(roomRef, { gameState: nextState });
+    transaction.update(roomRef, {
+      gameState: nextState,
+      rematchRequest: null,
+      status: 'playing',
+      players: room.players.map((player) => ({ ...player, forfeited: false })),
+    });
     return nextState;
   });
 }
@@ -841,17 +993,242 @@ export async function saveLudoGameState(roomId, userId, expectedRevision, nextSt
     if (room.gameType !== 'ludo' || room.vsBot) throw new Error('This is not a live Ludo room');
 
     const currentState = room.gameState || { turnIndex: 0, revision: 0 };
+    if (currentState.finished) throw new Error('This match has already ended');
     if ((currentState.revision || 0) !== expectedRevision) throw new Error('The board changed. Please try your move again.');
     if (room.players[currentState.turnIndex]?.userId !== userId) throw new Error('Wait for your turn');
     if (room.players.length < room.minPlayers) throw new Error('Waiting for another player to join');
+    if (currentState.turnExpiresAt && Date.now() >= currentState.turnExpiresAt) {
+      throw new Error('Your turn time has expired');
+    }
 
-    const savedState = { ...nextState, revision: expectedRevision + 1 };
+    const completedTurn = currentState.turnIndex !== nextState.turnIndex ||
+      (currentState.phase === 'MOVE' && nextState.phase === 'ROLL') ||
+      (currentState.phase === 'ROLL' && nextState.phase === 'ROLL');
+    const savedState = {
+      ...nextState,
+      revision: expectedRevision + 1,
+      turnExpiresAt: completedTurn || !currentState.turnExpiresAt
+        ? Date.now() + TURN_DURATION_MS
+        : currentState.turnExpiresAt,
+      timeoutCounts: completedTurn
+        ? { ...(currentState.timeoutCounts || {}), [userId]: 0 }
+        : { ...(currentState.timeoutCounts || {}) },
+    };
     transaction.update(roomRef, { gameState: savedState });
     return savedState;
   });
 }
 
+export async function initializeLudoGame(roomId, hostUserId, initialState) {
+  const matchId = doc(collection(db, 'matches')).id;
+  return runTransaction(db, async (transaction) => {
+    const roomRef = doc(db, 'rooms', roomId);
+    const snapshot = await transaction.get(roomRef);
+    if (!snapshot.exists()) throw new Error('Room not found');
+    const room = snapshot.data();
+    if (room.gameType !== 'ludo' || room.vsBot) throw new Error('This is not a live Ludo room');
+    if (room.players[0]?.userId !== hostUserId) throw new Error('Only the room creator can start this match');
+    if (room.players.length < room.minPlayers) throw new Error('Waiting for another player to join');
+    if (room.gameState?.finished) return room.gameState;
+    if (room.gameState?.turnExpiresAt) return room.gameState;
+
+    const state = room.gameState || initialState;
+    const nextState = {
+      ...state,
+      turnExpiresAt: Date.now() + TURN_DURATION_MS,
+      timeoutCounts: state.timeoutCounts || {},
+      matchId: state.matchId || matchId,
+    };
+    transaction.update(roomRef, { gameState: nextState });
+    return nextState;
+  });
+}
+
+export async function expireLudoTurn(roomId, expectedRevision) {
+  return runTransaction(db, async (transaction) => {
+    const roomRef = doc(db, 'rooms', roomId);
+    const snapshot = await transaction.get(roomRef);
+    if (!snapshot.exists()) throw new Error('Room not found');
+    const room = snapshot.data();
+    if (room.gameType !== 'ludo' || room.vsBot) throw new Error('This is not a live Ludo room');
+
+    const state = room.gameState;
+    if (!state || state.finished || (state.revision || 0) !== expectedRevision) return state || null;
+    if (!state.turnExpiresAt || Date.now() < state.turnExpiresAt) return state;
+
+    const currentPlayer = state.players[state.turnIndex];
+    if (!currentPlayer) throw new Error('The active player is missing from this room');
+    const timeoutCounts = {
+      ...(state.timeoutCounts || {}),
+      [currentPlayer.userId]: (state.timeoutCounts?.[currentPlayer.userId] || 0) + 1,
+    };
+    const timedOutCount = timeoutCounts[currentPlayer.userId];
+    const nextState = {
+      ...state,
+      revision: expectedRevision + 1,
+      timeoutCounts,
+      lastDice: null,
+      movable: [],
+      phase: 'ROLL',
+      log: [`${currentPlayer.username} ran out of time (${timedOutCount}/${MAX_CONSECUTIVE_TURN_TIMEOUTS}).`, ...(state.log || [])].slice(0, 10),
+    };
+
+    if (timedOutCount >= MAX_CONSECUTIVE_TURN_TIMEOUTS) {
+      currentPlayer.forfeited = true;
+      nextState.finished = true;
+      nextState.winnerId = state.players.find((player) => player.userId !== currentPlayer.userId)?.userId || null;
+      nextState.forfeitedUserId = currentPlayer.userId;
+      nextState.phase = 'FINISHED';
+      nextState.turnExpiresAt = null;
+      nextState.log = [`${currentPlayer.username} forfeited after three missed turns.`, ...nextState.log].slice(0, 10);
+      transaction.update(roomRef, {
+        gameState: nextState,
+        status: 'finished',
+        players: room.players.map((player) => (
+          player.userId === currentPlayer.userId ? { ...player, forfeited: true } : player
+        )),
+      });
+      return nextState;
+    }
+
+    nextState.turnIndex = (state.turnIndex + 1) % state.players.length;
+    nextState.turnExpiresAt = Date.now() + TURN_DURATION_MS;
+    transaction.update(roomRef, { gameState: nextState });
+    return nextState;
+  });
+}
+
+function createForfeitState(room, userId, winnerId) {
+  const now = Date.now();
+  const state = room.gameState || {};
+
+  if (room.gameType === 'ludo') {
+    const colors = room.players.length === 2 ? ['red', 'yellow'] : ['red', 'green', 'yellow', 'blue'];
+    const players = state.players || room.players.map((player, index) => ({
+      ...player,
+      color: colors[index % colors.length],
+      tokens: [-1, -1, -1, -1],
+      finishedCount: 0,
+    }));
+    return {
+      players: players.map((player) => ({ ...player, forfeited: player.userId === userId })),
+      turnIndex: state.turnIndex || 0,
+      phase: 'FINISHED',
+      lastDice: state.lastDice ?? null,
+      movable: [],
+      finished: true,
+      winnerId,
+      forfeitedUserId: userId,
+      turnExpiresAt: null,
+      timeoutCounts: state.timeoutCounts || {},
+      matchId: state.matchId || room.id,
+      log: [`${room.players.find((player) => player.userId === userId)?.username || 'A player'} left the room and forfeited.`, ...(state.log || [])].slice(0, 10),
+      revision: (state.revision || 0) + 1,
+    };
+  }
+
+  if (room.gameType === 'tictactoe') {
+    const winnerIndex = room.players.findIndex((player) => player.userId === winnerId);
+    return {
+      board: state.board || Array(9).fill(null),
+      turnSymbol: state.turnSymbol || 'X',
+      result: {
+        winnerSymbol: winnerIndex === 0 ? 'X' : 'O',
+        line: null,
+        isDraw: false,
+        reason: 'forfeit',
+      },
+      forfeitedUserId: userId,
+      turnExpiresAt: null,
+      timeoutCounts: state.timeoutCounts || {},
+      matchId: state.matchId || room.id,
+      revision: (state.revision || 0) + 1,
+    };
+  }
+
+  const snakes = state.snakes || room.players.map((player) => ({
+    userId: player.userId,
+    username: player.username,
+    body: [],
+    score: 0,
+    alive: player.userId === winnerId,
+  }));
+  return {
+    ...state,
+    snakes: snakes.map((snake) => ({
+      ...snake,
+      alive: snake.userId === winnerId,
+    })),
+    foods: state.foods || [],
+    finished: true,
+    winnerId,
+    forfeitedUserId: userId,
+    revision: (state.revision || 0) + 1,
+    endsAt: state.endsAt || now,
+    matchId: state.matchId || room.id,
+  };
+}
+
+export async function forfeitRoom(roomId, userId) {
+  if (isFirebaseConfigured) {
+    return runTransaction(db, async (transaction) => {
+      const roomRef = doc(db, 'rooms', roomId);
+      const snapshot = await transaction.get(roomRef);
+      if (!snapshot.exists()) throw new Error('Room not found');
+      const room = { id: snapshot.id, ...snapshot.data() };
+      if (!room.players.some((player) => player.userId === userId)) {
+        throw new Error('You are not in this room');
+      }
+      if (
+        room.status !== 'playing' ||
+        room.players.length < room.minPlayers ||
+        room.gameState?.finished ||
+        room.gameState?.result
+      ) {
+        return { didForfeit: false, room, gameState: room.gameState || null };
+      }
+
+      const winner = room.players.find((player) => player.userId !== userId);
+      if (!winner) return { didForfeit: false, room, gameState: room.gameState || null };
+      const gameState = createForfeitState(room, userId, winner.userId);
+      const players = room.players.map((player) => (
+        player.userId === userId ? { ...player, forfeited: true } : player
+      ));
+      transaction.update(roomRef, { gameState, status: 'finished', players });
+      return {
+        didForfeit: true,
+        room: { ...room, gameState, status: 'finished', players },
+        gameState,
+        winnerId: winner.userId,
+      };
+    });
+  }
+
+  const rooms = readLS(LS_KEYS.ROOMS, []);
+  const room = rooms.find((item) => item.id === roomId);
+  if (!room) throw new Error('Room not found');
+  if (!room.players.some((player) => player.userId === userId)) throw new Error('You are not in this room');
+  if (
+    room.status !== 'playing' ||
+    room.players.length < room.minPlayers ||
+    room.gameState?.finished ||
+    room.gameState?.result
+  ) {
+    return { didForfeit: false, room, gameState: room.gameState || null };
+  }
+  const winner = room.players.find((player) => player.userId !== userId);
+  if (!winner) return { didForfeit: false, room, gameState: room.gameState || null };
+  room.gameState = createForfeitState(room, userId, winner.userId);
+  room.status = 'finished';
+  room.players = room.players.map((player) => (
+    player.userId === userId ? { ...player, forfeited: true } : player
+  ));
+  writeLS(LS_KEYS.ROOMS, rooms);
+  return { didForfeit: true, room, gameState: room.gameState, winnerId: winner.userId };
+}
+
 export async function initializeSnakeGame(roomId, hostUserId, initialState) {
+  const matchId = doc(collection(db, 'matches')).id;
   return runTransaction(db, async (transaction) => {
     const roomRef = doc(db, 'rooms', roomId);
     const snapshot = await transaction.get(roomRef);
@@ -862,8 +1239,9 @@ export async function initializeSnakeGame(roomId, hostUserId, initialState) {
     if (room.players.length < room.minPlayers) throw new Error('Waiting for another player to join');
     if (room.gameState) return room.gameState;
 
-    transaction.update(roomRef, { gameState: initialState, snakeInputs: {} });
-    return initialState;
+    const gameState = { ...initialState, matchId };
+    transaction.update(roomRef, { gameState, snakeInputs: {} });
+    return gameState;
   });
 }
 
@@ -914,17 +1292,50 @@ export function subscribeToRoom(roomId, callback) {
   return () => {};
 }
 
-export async function settleMatchPayout({ room, userId, didWin, isDraw, summary }) {
-  const potTotal = room.entryFee * room.players.length;
-  const commission = isDraw ? 0 : Math.floor(potTotal * 0.1);
-  const reward = isDraw ? room.entryFee : Math.max(0, potTotal - commission);
-  const payout = didWin || isDraw ? reward : 0;
+export async function settleMatchPayout({ room, userId, didWin, isDraw, summary, matchId: suppliedMatchId }) {
+  const matchId = suppliedMatchId || room.gameState?.matchId || room.id;
 
   if (isFirebaseConfigured) {
+    const roomRef = doc(db, 'rooms', room.id);
     const uRef = doc(db, 'users', userId);
-    const newBal = await runTransaction(db, async (tx) => {
-      const snap = await tx.get(uRef);
-      const u = snap.data();
+    const matchRef = doc(db, 'matches', matchId);
+    const transactionRef = doc(db, 'transactions', `${matchId}_${userId}`);
+    const settledKey = `${matchId}_${userId}`;
+    return runTransaction(db, async (tx) => {
+      const [roomSnap, userSnap, matchSnap] = await Promise.all([
+        tx.get(roomRef),
+        tx.get(uRef),
+        tx.get(matchRef),
+      ]);
+      if (!roomSnap.exists()) throw new Error('Room not found');
+      if (!userSnap.exists()) throw new Error('Player profile not found');
+      const currentRoom = roomSnap.data();
+      const existingSettlement = currentRoom.settledPlayers?.[settledKey];
+      if (existingSettlement) {
+        return {
+          payout: existingSettlement.payout,
+          potTotal: existingSettlement.potTotal,
+          commission: existingSettlement.commission,
+          reward: existingSettlement.reward,
+        };
+      }
+      if (!currentRoom.players.some((player) => player.userId === userId)) {
+        throw new Error('You are not a player in this match');
+      }
+      const suppliedMatchFinished = room.gameState?.matchId === matchId &&
+        (room.gameState.finished || room.gameState.result);
+      if (
+        !currentRoom.vsBot &&
+        !(currentRoom.gameState?.finished || currentRoom.gameState?.result || suppliedMatchFinished)
+      ) {
+        throw new Error('This match has not finished yet');
+      }
+
+      const potTotal = currentRoom.entryFee * currentRoom.players.length;
+      const commission = isDraw ? 0 : Math.floor(potTotal * 0.1);
+      const reward = isDraw ? currentRoom.entryFee : Math.max(0, potTotal - commission);
+      const payout = didWin || isDraw ? reward : 0;
+      const u = userSnap.data();
       const updatedBal = (u.coinBalance || 0) + payout;
       tx.update(uRef, {
         coinBalance: updatedBal,
@@ -934,40 +1345,69 @@ export async function settleMatchPayout({ room, userId, didWin, isDraw, summary 
         'stats.draws': (u.stats?.draws || 0) + (isDraw ? 1 : 0),
         'stats.totalCoinsEarned': (u.stats?.totalCoinsEarned || 0) + (didWin ? reward : 0),
       });
-      return updatedBal;
-    });
-    if (payout > 0) {
-      await addDoc(collection(db, 'transactions'), {
-        userId,
-        type: isDraw ? 'GAME_DRAW_REFUND' : 'GAME_WIN',
-        direction: 'credit',
-        amount: payout,
-        balanceAfter: newBal,
-        description: summary,
-        createdAt: new Date().toISOString(),
+      tx.update(roomRef, {
+        settledPlayers: {
+          ...(currentRoom.settledPlayers || {}),
+          [settledKey]: { payout, potTotal, commission, reward, didWin, isDraw },
+        },
       });
-    }
-    await addDoc(collection(db, 'matches'), {
-      roomId: room.id,
-      roomCode: room.roomCode,
-      gameType: room.gameType,
-      entryFee: room.entryFee,
-      potTotal,
-      commissionAmount: commission,
-      rewardAmount: reward,
-      resultSummary: summary,
-      players: room.players.map((p) => ({
-        userId: p.userId,
-        username: p.username,
-        outcome: p.userId === userId ? (isDraw ? 'draw' : didWin ? 'win' : 'loss') : didWin ? 'loss' : 'win',
-        payout: p.userId === userId ? payout : 0,
-      })),
-      endedAt: new Date().toISOString(),
+      if (!matchSnap.exists()) {
+        tx.set(matchRef, {
+          roomId: currentRoom.id || room.id,
+          roomCode: currentRoom.roomCode,
+          gameType: currentRoom.gameType,
+          entryFee: currentRoom.entryFee,
+          potTotal,
+          commissionAmount: commission,
+          rewardAmount: reward,
+          resultSummary: summary,
+          players: currentRoom.players.map((player) => ({
+            userId: player.userId,
+            username: player.username,
+            outcome: isDraw ? 'draw' : player.userId === userId ? didWin ? 'win' : 'loss' : didWin ? 'loss' : 'win',
+            payout: isDraw
+              ? currentRoom.entryFee
+              : player.userId === userId
+                ? payout
+                : didWin ? 0 : reward,
+          })),
+          endedAt: new Date().toISOString(),
+        });
+      }
+      if (payout > 0) {
+        tx.set(transactionRef, {
+          userId,
+          type: isDraw ? 'GAME_DRAW_REFUND' : 'GAME_WIN',
+          direction: 'credit',
+          amount: payout,
+          balanceAfter: updatedBal,
+          description: summary,
+          createdAt: new Date().toISOString(),
+        });
+      }
+      return { payout, potTotal, commission, reward };
     });
-    return { payout, potTotal, commission, reward };
   }
 
   // Local Test Mode settlement
+  const existingMatch = readLS(LS_KEYS.MATCHES, []).find((match) => (
+    match.roomId === room.id && match.matchId === matchId
+  ));
+  if (existingMatch) {
+    const existingPlayer = existingMatch.players.find((player) => player.userId === userId);
+    const existingPayout = existingPlayer?.payout || 0;
+    return {
+      payout: existingPayout,
+      potTotal: existingMatch.potTotal,
+      commission: existingMatch.commissionAmount,
+      reward: existingMatch.rewardAmount,
+    };
+  }
+
+  const potTotal = room.entryFee * room.players.length;
+  const commission = isDraw ? 0 : Math.floor(potTotal * 0.1);
+  const reward = isDraw ? room.entryFee : Math.max(0, potTotal - commission);
+  const payout = didWin || isDraw ? reward : 0;
   const users = readLS(LS_KEYS.USERS, []);
   const u = users.find((x) => x.id === userId);
   if (u) {
@@ -1002,6 +1442,7 @@ export async function settleMatchPayout({ room, userId, didWin, isDraw, summary 
   const matches = readLS(LS_KEYS.MATCHES, []);
   matches.unshift({
     id: `m_${Date.now()}`,
+    matchId,
     roomId: room.id,
     roomCode: room.roomCode,
     gameType: room.gameType,
@@ -1013,8 +1454,12 @@ export async function settleMatchPayout({ room, userId, didWin, isDraw, summary 
     players: room.players.map((p) => ({
       userId: p.userId,
       username: p.username,
-      outcome: p.userId === userId ? (isDraw ? 'draw' : didWin ? 'win' : 'loss') : didWin ? 'loss' : 'win',
-      payout: p.userId === userId ? payout : 0,
+      outcome: isDraw ? 'draw' : p.userId === userId ? didWin ? 'win' : 'loss' : didWin ? 'loss' : 'win',
+      payout: isDraw
+        ? room.entryFee
+        : p.userId === userId
+          ? payout
+          : didWin ? 0 : reward,
     })),
     endedAt: new Date().toISOString(),
   });

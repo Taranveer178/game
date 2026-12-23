@@ -110,7 +110,7 @@ export default function RoomsPage() {
         </button>
       </div>
 
-      {error && <div className="p-3 rounded-xl bg-rose-500/15 text-rose-300 text-sm">{error}</div>}
+      {error && <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm">{error}</div>}
 
       <form
         onSubmit={(e) => {
@@ -124,9 +124,9 @@ export default function RoomsPage() {
           <input
             type="text"
             value={roomCodeInput}
-            onChange={(e) => setRoomCodeInput(e.target.value.toUpperCase())}
-            placeholder="Enter 6-char room code"
-            className="w-full pl-9 pr-3 py-2 rounded-xl bg-white/[0.05] border border-white/10 text-sm uppercase"
+            onChange={(e) => setRoomCodeInput(e.target.value.replace(/-/g, '').toUpperCase())}
+            placeholder="Enter 5-character room code"
+            className="w-full pl-9 pr-3 py-2 rounded-xl border text-sm uppercase"
           />
         </div>
         <button type="submit" className="btn-secondary text-sm">Join Code</button>
@@ -195,7 +195,7 @@ export default function RoomsPage() {
             <div key={r.id} className="glass-card p-5 flex flex-col justify-between gap-4">
               <div>
                 <div className="flex justify-between items-center mb-2">
-                  <span className="text-[11px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-violet-500/20 text-violet-300">
+                  <span className="text-[11px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-violet-100 text-violet-800">
                     {r.gameType}
                   </span>
                   <span className="text-xs font-mono text-slate-400">{r.roomCode}</span>

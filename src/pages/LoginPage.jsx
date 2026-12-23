@@ -52,15 +52,14 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#070913] flex items-center justify-center p-4 relative overflow-hidden">
-      <div className="absolute -top-40 -left-40 w-96 h-96 bg-violet-600/20 rounded-full blur-3xl pointer-events-none" />
-      <div className="w-full max-w-md glass-card p-8 relative z-10 shadow-2xl space-y-5">
+    <div className="min-h-screen bg-[#fff9e9] flex items-center justify-center p-4">
+      <div className="w-full max-w-md glass-card p-6 sm:p-8 space-y-5">
         <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-violet-600 to-cyan-500 flex items-center justify-center shadow-neon">
+          <div className="w-11 h-11 rounded-xl bg-rose-500 flex items-center justify-center">
             <Gamepad2 className="w-6 h-6 text-white" />
           </div>
           <div>
-            <h1 className="font-display font-bold text-2xl">NexusPlay Arena</h1>
+            <h1 className="font-display font-extrabold text-2xl">WePlay</h1>
             <p className="text-xs text-slate-400">
               {isFirebaseLive ? 'Cloudflare + Firebase Live Mode' : 'Instant Test Mode Ready (No Setup Required)'}
             </p>
@@ -68,8 +67,8 @@ export default function LoginPage() {
         </div>
 
         {!isFirebaseLive && (
-          <div className="p-3.5 rounded-xl bg-cyan-500/10 border border-cyan-500/30 space-y-2.5">
-            <p className="text-xs text-cyan-200">
+          <div className="p-3.5 rounded-xl bg-sky-50 border border-sky-200 space-y-2.5">
+            <p className="text-xs text-sky-800">
               Click below to jump straight in and test all games, wallet coins, and rooms immediately:
             </p>
             <div className="grid grid-cols-2 gap-2">
@@ -90,7 +89,7 @@ export default function LoginPage() {
         )}
 
         {(error || authError) && (
-          <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-sm">
+          <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm">
             {error || authError}
           </div>
         )}
@@ -105,15 +104,15 @@ export default function LoginPage() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="player@nexusplay.gg"
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white/[0.05] border border-white/10 focus:border-violet-500 focus:outline-none text-sm"
+                placeholder="player@weplay.gg"
+                className="w-full pl-10 pr-4 py-2.5 rounded-xl border focus:border-rose-400 focus:outline-none text-sm"
               />
             </div>
           </div>
           <div>
             <div className="flex justify-between items-center mb-1.5">
               <label className="text-xs font-medium text-slate-400">Password</label>
-              <Link to="/forgot-password" className="text-xs text-violet-400 hover:text-violet-300">
+              <Link to="/forgot-password" className="text-xs text-rose-700 hover:text-rose-900">
                 Forgot password?
               </Link>
             </div>
@@ -125,7 +124,7 @@ export default function LoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white/[0.05] border border-white/10 focus:border-violet-500 focus:outline-none text-sm"
+                className="w-full pl-10 pr-4 py-2.5 rounded-xl border focus:border-rose-400 focus:outline-none text-sm"
               />
             </div>
           </div>
@@ -142,7 +141,7 @@ export default function LoginPage() {
 
         <p className="text-center text-sm text-slate-400">
           New player?{' '}
-          <Link to="/register" className="text-cyan-400 hover:text-cyan-300 font-semibold">
+          <Link to="/register" className="text-emerald-700 hover:text-emerald-900 font-semibold">
             Register (+1,000 Coins)
           </Link>
         </p>

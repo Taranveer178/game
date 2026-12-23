@@ -10,11 +10,15 @@ import LudoBoard from '../components/games/LudoBoard';
 export default function GameRoomPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { user, refreshUser } = useAuth();
+  const { user, refreshUser, logout } = useAuth();
   const [room, setRoom] = useState(null);
   const [payoutInfo, setPayoutInfo] = useState(null);
   const [matchKey, setMatchKey] = useState(0);
   const [inviteMessage, setInviteMessage] = useState('');
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [leaveError, setLeaveError] = useState('');
+  const [leaveDestination, setLeaveDestination] = useState('/rooms');
 
   useEffect(() => {
     const unsub = store.subscribeToRoom(id, setRoom);
@@ -22,7 +26,7 @@ export default function GameRoomPage() {
   }, [id]);
 
   const handleMatchEnd = useCallback(
-    async ({ didWin, isDraw, summary }) => {
+    async ({ didWin, isDraw, summary, matchId }) => {
       if (!room || !user) return;
       const res = await store.settleMatchPayout({
         room,
@@ -30,8 +34,9 @@ export default function GameRoomPage() {
         didWin,
         isDraw,
         summary,
+        matchId,
       });
-      setPayoutInfo({ ...res, summary, didWin, isDraw });
+      setPayoutInfo({ ...res, summary, didWin, isDraw, matchId });
       await refreshUser();
     },
     [room, user, refreshUser]
@@ -40,6 +45,91 @@ export default function GameRoomPage() {
   const handleRematch = async () => {
     setPayoutInfo(null);
     setMatchKey((k) => k + 1);
+  };
+
+  useEffect(() => {
+    if (
+      payoutInfo?.matchId &&
+      room?.gameState?.matchId &&
+      payoutInfo.matchId !== room.gameState.matchId
+    ) {
+      setPayoutInfo(null);
+    }
+  }, [payoutInfo?.matchId, room?.gameState?.matchId]);
+
+  const matchFinished = Boolean(room?.gameState?.finished || room?.gameState?.result);
+  const activeMatch = room?.status === 'playing' && room.players.length >= room.minPlayers && !matchFinished;
+
+  const requestLeave = () => {
+    if (activeMatch) {
+      setLeaveDestination('/rooms');
+      setLeaveError('');
+      setConfirmLeave(true);
+    } else {
+      navigate('/rooms');
+    }
+  };
+
+  useEffect(() => {
+    if (!activeMatch) return undefined;
+    const interceptNavigation = (event) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const target = event.target instanceof Element ? event.target : null;
+      const logoutButton = target?.closest('[data-room-exit="logout"]');
+      if (logoutButton) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        setLeaveDestination('/__logout__');
+        setLeaveError('');
+        setConfirmLeave(true);
+        return;
+      }
+
+      const anchor = target?.closest('a[href]');
+      if (!anchor || anchor.target || anchor.hasAttribute('download')) return;
+
+      const destination = new URL(anchor.href, window.location.href);
+      if (destination.origin !== window.location.origin || destination.pathname === window.location.pathname) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      setLeaveDestination(`${destination.pathname}${destination.search}${destination.hash}`);
+      setLeaveError('');
+      setConfirmLeave(true);
+    };
+
+    document.addEventListener('click', interceptNavigation, true);
+    return () => document.removeEventListener('click', interceptNavigation, true);
+  }, [activeMatch]);
+
+  const leaveAndForfeit = async () => {
+    if (!room || !user || leaving) return;
+    setLeaving(true);
+    setLeaveError('');
+    try {
+      const outcome = await store.forfeitRoom(room.id, user.id);
+      if (outcome.didForfeit || outcome.gameState?.forfeitedUserId === user.id) {
+        const winnerId = outcome.winnerId || outcome.gameState?.winnerId;
+        const winner = outcome.room.players.find((player) => player.userId === winnerId);
+        const summary = `${user.username} left the match; ${winner?.username || 'The other player'} wins by forfeit.`;
+        await store.settleMatchPayout({
+          room: outcome.room,
+          userId: user.id,
+          didWin: false,
+          isDraw: false,
+          summary,
+        });
+        await refreshUser();
+      }
+      if (leaveDestination === '/__logout__') {
+        await logout();
+        navigate('/login');
+      } else {
+        navigate(leaveDestination);
+      }
+    } catch (error) {
+      setLeaveError(error.message || 'Unable to leave the match');
+      setLeaving(false);
+    }
   };
 
   const copyInviteLink = async () => {
@@ -65,7 +155,7 @@ export default function GameRoomPage() {
       <div className="glass-card p-5 flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <span className="text-xs font-bold uppercase px-2.5 py-0.5 rounded-full bg-violet-500/20 text-violet-300">
+            <span className="text-xs font-bold uppercase px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700">
               {room.gameType}
             </span>
             <h1 className="font-display font-bold text-xl">{room.name}</h1>
@@ -79,27 +169,69 @@ export default function GameRoomPage() {
             </span>
             <div className="flex items-center gap-2">
               <span className="font-mono text-cyan-400">Code: {room.roomCode}</span>
-              <button onClick={copyInviteLink} className="text-xs text-violet-300 hover:text-violet-200 flex items-center gap-1">
+              <button onClick={copyInviteLink} className="text-xs text-violet-700 hover:text-violet-900 flex items-center gap-1">
                 <Copy className="w-3.5 h-3.5" /> Invite
               </button>
             </div>
           </div>
           {inviteMessage && <p role="status" className="text-xs text-cyan-300 mt-2">{inviteMessage}</p>}
         </div>
-        <button onClick={() => navigate('/rooms')} className="btn-secondary text-xs flex items-center gap-1.5">
+        <button onClick={requestLeave} className="btn-secondary text-xs flex items-center gap-1.5">
           <DoorOpen className="w-4 h-4" /> Exit Arena
         </button>
       </div>
 
+      {confirmLeave && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/55 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="leave-room-title"
+            className="glass-card w-full max-w-md space-y-5 border-2 border-rose-200 p-6"
+          >
+            <div className="flex items-start gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-rose-100 text-rose-700">
+                <DoorOpen className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 id="leave-room-title" className="font-display text-xl font-bold">Leave this match?</h2>
+                <p className="mt-1 text-sm leading-relaxed text-slate-300">
+                  If you leave now, you will be marked as a loss and the other player will automatically win.
+                </p>
+              </div>
+            </div>
+            {leaveError && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{leaveError}</p>}
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={() => setConfirmLeave(false)}
+                disabled={leaving}
+                className="btn-secondary min-h-11 text-sm"
+              >
+                Keep Playing
+              </button>
+              <button
+                type="button"
+                onClick={leaveAndForfeit}
+                disabled={leaving}
+                className="min-h-11 rounded-xl border-b-4 border-rose-800 bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:opacity-50"
+              >
+                {leaving ? 'Leaving match…' : 'Forfeit & Leave'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {payoutInfo && (
-        <div className="glass-card p-5 border-amber-500/40 bg-gradient-to-r from-amber-500/15 to-violet-500/10 flex flex-wrap items-center justify-between gap-4">
+        <div className="glass-card p-5 border-amber-300 bg-yellow-50 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <Trophy className="w-7 h-7 text-amber-400" />
+            <Trophy className="w-7 h-7 text-amber-700" />
             <div>
               <h3 className="font-display font-bold text-lg">{payoutInfo.summary}</h3>
               <p className="text-xs text-slate-300">
                 Pot: {payoutInfo.potTotal} coins • Commission: {payoutInfo.commission} coins • Your Payout:{' '}
-                <span className="text-amber-300 font-bold">+{payoutInfo.payout} coins</span>
+                <span className="text-amber-800 font-bold">+{payoutInfo.payout} coins</span>
               </p>
             </div>
           </div>
@@ -117,6 +249,7 @@ export default function GameRoomPage() {
             currentUserId={user?.id}
             onMatchEnd={handleMatchEnd}
             onRematch={handleRematch}
+            onRematchDeclined={() => navigate('/rooms')}
           />
         )}
         {room.gameType === 'snake' && (

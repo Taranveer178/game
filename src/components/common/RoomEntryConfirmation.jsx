@@ -10,15 +10,15 @@ export default function RoomEntryConfirmation({ entry, balance, onCancel, onProc
   const canAfford = validFee && currentBalance >= fee;
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/55 p-4">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="room-entry-title"
-        className="glass-card w-full max-w-md p-6 space-y-5 border border-white/15 shadow-2xl"
+        className="glass-card w-full max-w-md p-6 space-y-5 border-2 border-amber-200"
       >
         <div className="flex items-start gap-3">
-          <div className="w-10 h-10 shrink-0 rounded-xl bg-amber-500/15 text-amber-300 flex items-center justify-center">
+          <div className="w-10 h-10 shrink-0 rounded-xl bg-yellow-100 text-amber-800 flex items-center justify-center">
             <Coins className="w-5 h-5" />
           </div>
           <div>
@@ -27,7 +27,7 @@ export default function RoomEntryConfirmation({ entry, balance, onCancel, onProc
           </div>
         </div>
 
-        <div className="rounded-xl bg-white/[0.04] border border-white/10 p-4 space-y-3 text-sm">
+        <div className="rounded-xl bg-amber-50 border border-amber-200 p-4 space-y-3 text-sm">
           <div className="flex justify-between gap-4">
             <span className="text-slate-400">Entry cost</span>
             <span className="font-bold text-amber-300">{validFee ? fee.toLocaleString() : 'Unavailable'} coins</span>
@@ -36,9 +36,9 @@ export default function RoomEntryConfirmation({ entry, balance, onCancel, onProc
             <span className="text-slate-400">Wallet balance</span>
             <span>{currentBalance.toLocaleString()} coins</span>
           </div>
-          <div className="flex justify-between gap-4 border-t border-white/10 pt-3">
+          <div className="flex justify-between gap-4 border-t border-amber-200 pt-3">
             <span className="text-slate-300">Balance after entry</span>
-            <span className={canAfford ? 'font-bold text-white' : 'font-bold text-rose-300'}>
+            <span className={canAfford ? 'font-bold text-slate-900' : 'font-bold text-rose-700'}>
               {validFee ? (currentBalance - fee).toLocaleString() : '—'} coins
             </span>
           </div>

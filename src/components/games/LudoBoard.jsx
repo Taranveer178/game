@@ -1,7 +1,40 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { Dices, Star, Trophy } from 'lucide-react';
+import { Dices, Star, Trophy, Volume2, VolumeX } from 'lucide-react';
 import { isFirebaseConfigured } from '../../services/firebase';
 import * as store from '../../services/platformStore';
+
+let ludoAudioContext;
+
+function playTone(frequency, duration = 0.08, delay = 0, waveform = 'sine') {
+  const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextConstructor) return;
+  if (!ludoAudioContext) ludoAudioContext = new AudioContextConstructor();
+  const context = ludoAudioContext;
+  if (context.state === 'suspended') void context.resume();
+
+  const oscillator = context.createOscillator();
+  const volume = context.createGain();
+  const startAt = context.currentTime + delay;
+  oscillator.type = waveform;
+  oscillator.frequency.setValueAtTime(frequency, startAt);
+  volume.gain.setValueAtTime(0.0001, startAt);
+  volume.gain.exponentialRampToValueAtTime(0.035, startAt + 0.01);
+  volume.gain.exponentialRampToValueAtTime(0.0001, startAt + duration);
+  oscillator.connect(volume);
+  volume.connect(context.destination);
+  oscillator.start(startAt);
+  oscillator.stop(startAt + duration + 0.02);
+}
+
+function playDiceRollSound() {
+  for (let tick = 0; tick < 6; tick += 1) {
+    playTone(180 + Math.random() * 260, 0.045, tick * 0.075, 'square');
+  }
+}
+
+function playTokenMoveSound(step) {
+  playTone(390 + (step % 4) * 55, 0.055, 0, 'triangle');
+}
 
 const MAIN_TRACK_COORDS = [
   [6, 1], [6, 2], [6, 3], [6, 4], [6, 5],
@@ -33,10 +66,10 @@ const YARD_SLOTS = {
   blue: [[11, 2], [11, 3], [12, 2], [12, 3]],
 };
 const COLOR_STYLES = {
-  red: { bg: 'bg-rose-500', ring: 'ring-rose-300', text: 'text-rose-400' },
-  green: { bg: 'bg-emerald-500', ring: 'ring-emerald-300', text: 'text-emerald-400' },
-  yellow: { bg: 'bg-amber-400', ring: 'ring-amber-200', text: 'text-amber-400' },
-  blue: { bg: 'bg-sky-500', ring: 'ring-sky-300', text: 'text-sky-400' },
+  red: { bg: 'bg-rose-500', token: 'bg-rose-500', glow: '', ring: 'ring-rose-400', text: 'text-rose-700' },
+  green: { bg: 'bg-emerald-500', token: 'bg-emerald-500', glow: '', ring: 'ring-emerald-400', text: 'text-emerald-700' },
+  yellow: { bg: 'bg-amber-400', token: 'bg-amber-400', glow: '', ring: 'ring-amber-400', text: 'text-amber-800' },
+  blue: { bg: 'bg-sky-500', token: 'bg-sky-500', glow: '', ring: 'ring-sky-400', text: 'text-sky-700' },
 };
 
 function getTokenCoord(color, progress, idx) {
@@ -50,6 +83,34 @@ function getMovable(tokens, dice) {
   return tokens
     .map((p, idx) => ((p === -1 && dice === 6) || (p >= 0 && p + dice <= 56) ? idx : null))
     .filter((v) => v !== null);
+}
+
+function expireLocalTurn(state) {
+  const next = structuredClone(state);
+  const player = next.players[next.turnIndex];
+  if (!player) return next;
+
+  const count = (next.timeoutCounts?.[player.userId] || 0) + 1;
+  next.timeoutCounts = { ...(next.timeoutCounts || {}), [player.userId]: count };
+  next.revision = (next.revision || 0) + 1;
+  next.lastDice = null;
+  next.movable = [];
+  next.phase = 'ROLL';
+  next.log = [`${player.username} ran out of time (${count}/3).`, ...next.log].slice(0, 10);
+
+  if (count >= 3) {
+    player.forfeited = true;
+    next.finished = true;
+    next.winnerId = next.players.find((other) => other.userId !== player.userId)?.userId || null;
+    next.forfeitedUserId = player.userId;
+    next.phase = 'FINISHED';
+    next.turnExpiresAt = null;
+    next.log = [`${player.username} forfeited after three missed turns.`, ...next.log].slice(0, 10);
+  } else {
+    next.turnIndex = (next.turnIndex + 1) % next.players.length;
+    next.turnExpiresAt = Date.now() + store.TURN_DURATION_SECONDS * 1000;
+  }
+  return next;
 }
 
 function createInitialState(room) {
@@ -69,6 +130,9 @@ function createInitialState(room) {
     winnerId: null,
     log: ['Match started! Roll the dice to begin.'],
     revision: 0,
+    turnExpiresAt: Date.now() + store.TURN_DURATION_SECONDS * 1000,
+    timeoutCounts: {},
+    matchId: `${room.id}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
   };
 }
 
@@ -77,17 +141,124 @@ export default function LudoBoard({ room, currentUserId, onMatchEnd }) {
   const [state, setState] = useState(() => createInitialState(room));
   const [actionError, setActionError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [isRolling, setIsRolling] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [secondsLeft, setSecondsLeft] = useState(store.TURN_DURATION_SECONDS);
+  const [animatedToken, setAnimatedToken] = useState(null);
   const actionLock = useRef(false);
   const reportedResult = useRef(false);
+  const previousState = useRef(null);
+  const movementTimer = useRef(null);
+  const diceAnimationTimer = useRef(null);
+  const previousRevision = useRef(state.revision);
 
   const currentPlayer = state.players[state.turnIndex];
+  const isHost = room.players[0]?.userId === currentUserId;
   const waitingForPlayers = isLiveMatch && room.players.length < room.minPlayers;
   const isMyTurn = !state.finished && !waitingForPlayers && currentPlayer?.userId === currentUserId;
+
+  const animateDiceRoll = useCallback(() => {
+    if (soundEnabled) playDiceRollSound();
+    setIsRolling(true);
+    clearTimeout(diceAnimationTimer.current);
+    diceAnimationTimer.current = setTimeout(() => setIsRolling(false), 700);
+  }, [soundEnabled]);
 
   useEffect(() => {
     if (!isLiveMatch) return;
     setState(room.gameState || createInitialState(room));
   }, [isLiveMatch, room.gameState, room.id, room.players.length]);
+
+  useEffect(() => {
+    if (!isLiveMatch || waitingForPlayers || !isHost || room.gameState?.finished || room.gameState?.turnExpiresAt) return;
+    store.initializeLudoGame(room.id, currentUserId, createInitialState(room))
+      .then(setState)
+      .catch((error) => setActionError(error.message || 'Unable to start the Ludo match'));
+  }, [currentUserId, isHost, isLiveMatch, room, room.gameState?.finished, room.gameState?.turnExpiresAt, room.id, waitingForPlayers]);
+
+  useEffect(() => {
+    if (state.finished || waitingForPlayers || !state.turnExpiresAt) return undefined;
+    const updateTimeLeft = () => {
+      setSecondsLeft(Math.max(0, Math.ceil((state.turnExpiresAt - Date.now()) / 1000)));
+    };
+    updateTimeLeft();
+    const countdown = setInterval(updateTimeLeft, 250);
+    const timeout = setTimeout(() => {
+      if (isLiveMatch) {
+        store.expireLudoTurn(room.id, state.revision || 0)
+          .then((nextState) => { if (nextState) setState(nextState); })
+          .catch((error) => setActionError(error.message || 'Unable to apply turn timeout'));
+        return;
+      }
+
+      const next = expireLocalTurn(state);
+      setState(next);
+      if (next.finished) {
+        const winner = next.players.find((player) => player.userId === next.winnerId);
+        onMatchEnd({
+          didWin: next.winnerId === currentUserId,
+          isDraw: false,
+          summary: `${winner?.username || 'A player'} won Ludo Arena by forfeit!`,
+          matchId: next.matchId,
+        });
+      }
+    }, Math.max(0, state.turnExpiresAt - Date.now()));
+    return () => {
+      clearInterval(countdown);
+      clearTimeout(timeout);
+    };
+  }, [currentUserId, isLiveMatch, onMatchEnd, room.id, state, waitingForPlayers]);
+
+  useEffect(() => () => {
+    clearInterval(movementTimer.current);
+    clearTimeout(diceAnimationTimer.current);
+  }, []);
+
+  useEffect(() => {
+    const newRoll = state.revision !== previousRevision.current && state.log?.[0]?.includes(' rolled ');
+    previousRevision.current = state.revision;
+    if (newRoll && !isRolling) animateDiceRoll();
+  }, [animateDiceRoll, isRolling, state.log, state.revision]);
+
+  useEffect(() => {
+    const previous = previousState.current;
+    previousState.current = state;
+    if (!previous || previous.finished || state.finished) return;
+
+    for (const player of state.players) {
+      const previousPlayer = previous.players.find((entry) => entry.userId === player.userId);
+      if (!previousPlayer) continue;
+      const tokenIndex = player.tokens.findIndex(
+        (progress, index) => progress !== previousPlayer.tokens[index] && progress >= 0
+      );
+      if (tokenIndex === -1) continue;
+
+      const from = previousPlayer.tokens[tokenIndex];
+      const to = player.tokens[tokenIndex];
+      const path = [getTokenCoord(player.color, from, tokenIndex)];
+      const firstProgress = from < 0 ? 0 : from + 1;
+      for (let progress = firstProgress; progress <= to; progress += 1) {
+        path.push(getTokenCoord(player.color, progress, tokenIndex));
+      }
+      if (path.length < 2) continue;
+
+      clearInterval(movementTimer.current);
+      let step = 0;
+      setAnimatedToken({ userId: player.userId, tokenIndex, position: path[0] });
+      if (soundEnabled) playTokenMoveSound(step);
+      movementTimer.current = setInterval(() => {
+        step += 1;
+        if (step >= path.length) {
+          clearInterval(movementTimer.current);
+          setAnimatedToken(null);
+          return;
+        }
+        setAnimatedToken({ userId: player.userId, tokenIndex, position: path[step] });
+        if (soundEnabled) playTokenMoveSound(step);
+      }, 110);
+      break;
+    }
+  }, [soundEnabled, state]);
 
   const commitState = useCallback(async (prev, next) => {
     if (!isLiveMatch) {
@@ -151,11 +322,13 @@ export default function LudoBoard({ room, currentUserId, onMatchEnd }) {
         next.winnerId = pl.userId;
         next.phase = 'FINISHED';
         next.movable = [];
+        next.turnExpiresAt = null;
         if (!isLiveMatch) {
           onMatchEnd({
             didWin: pl.userId === currentUserId,
             isDraw: false,
             summary: `${pl.username} won Ludo Arena!`,
+            matchId: next.matchId,
           });
         }
         return next;
@@ -165,13 +338,17 @@ export default function LudoBoard({ room, currentUserId, onMatchEnd }) {
       if (!extra) next.turnIndex = (next.turnIndex + 1) % next.players.length;
       next.phase = 'ROLL';
       next.movable = [];
+      next.timeoutCounts = { ...(next.timeoutCounts || {}), [pl.userId]: 0 };
+      next.turnExpiresAt = Date.now() + store.TURN_DURATION_SECONDS * 1000;
       return next;
     },
     [currentUserId, isLiveMatch, onMatchEnd]
   );
 
   const handleRoll = useCallback(async () => {
-    if (state.finished || state.phase !== 'ROLL' || submitting || !state.players.length) return;
+    if (state.finished || state.phase !== 'ROLL' || submitting || isRolling || !state.players.length) return;
+    if (state.turnExpiresAt && Date.now() >= state.turnExpiresAt) return;
+    animateDiceRoll();
     const next = structuredClone(state);
     const player = next.players[next.turnIndex];
     const dice = Math.floor(Math.random() * 6) + 1;
@@ -182,16 +359,19 @@ export default function LudoBoard({ room, currentUserId, onMatchEnd }) {
       next.turnIndex = (next.turnIndex + 1) % next.players.length;
       next.phase = 'ROLL';
       next.movable = [];
+      next.timeoutCounts = { ...(next.timeoutCounts || {}), [player.userId]: 0 };
+      next.turnExpiresAt = Date.now() + store.TURN_DURATION_SECONDS * 1000;
     } else {
       next.log = [`${player.username} rolled ${dice}.`, ...next.log].slice(0, 10);
       next.phase = 'MOVE';
       next.movable = movable;
     }
     await commitState(state, next);
-  }, [commitState, state, submitting]);
+  }, [animateDiceRoll, commitState, isRolling, state, submitting]);
 
   const handleMove = async (tokenIndex) => {
-    if (!isMyTurn || state.phase !== 'MOVE' || submitting) return;
+    if (!isMyTurn || state.phase !== 'MOVE' || submitting || isRolling) return;
+    if (state.turnExpiresAt && Date.now() >= state.turnExpiresAt) return;
     await commitState(state, applyMove(tokenIndex, state));
   };
 
@@ -206,7 +386,10 @@ export default function LudoBoard({ room, currentUserId, onMatchEnd }) {
     onMatchEnd({
       didWin: state.winnerId === currentUserId,
       isDraw: false,
-      summary: `${winner?.username || 'A player'} won Ludo Arena!`,
+      summary: state.forfeitedUserId
+        ? `${winner?.username || 'A player'} won Ludo Arena by forfeit!`
+        : `${winner?.username || 'A player'} won Ludo Arena!`,
+      matchId: state.matchId,
     });
   }, [currentUserId, isLiveMatch, onMatchEnd, state.finished, state.players, state.winnerId]);
 
@@ -227,7 +410,9 @@ export default function LudoBoard({ room, currentUserId, onMatchEnd }) {
   const tokensAtCell = {};
   state.players.forEach((player) => {
     player.tokens.forEach((progress, tokenIdx) => {
-      const [r, c] = getTokenCoord(player.color, progress, tokenIdx);
+      const [r, c] = animatedToken?.userId === player.userId && animatedToken.tokenIndex === tokenIdx
+        ? animatedToken.position
+        : getTokenCoord(player.color, progress, tokenIdx);
       const key = `${r},${c}`;
       if (!tokensAtCell[key]) tokensAtCell[key] = [];
       const isMovable =
@@ -245,7 +430,7 @@ export default function LudoBoard({ room, currentUserId, onMatchEnd }) {
     <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
       <div className="xl:col-span-8 flex justify-center">
         <div
-          className="w-full max-w-[540px] aspect-square grid gap-[1px] bg-slate-800/80 p-2 rounded-2xl border border-white/15 shadow-2xl"
+          className="w-full max-w-[540px] aspect-square grid gap-[1px] bg-slate-300 p-2 rounded-2xl border border-slate-300"
           style={{ gridTemplateColumns: 'repeat(15, minmax(0, 1fr))', gridTemplateRows: 'repeat(15, minmax(0, 1fr))' }}
         >
           {Array.from({ length: 225 }).map((_, i) => {
@@ -255,37 +440,40 @@ export default function LudoBoard({ room, currentUserId, onMatchEnd }) {
             const cellTokens = tokensAtCell[key] || [];
             const trackIdx = trackIndexByCell[key];
 
-            let bg = 'bg-slate-900/90';
-            if (r < 6 && c < 6) bg = 'bg-rose-500/20';
-            else if (r < 6 && c > 8) bg = 'bg-emerald-500/20';
-            else if (r > 8 && c > 8) bg = 'bg-amber-400/20';
-            else if (r > 8 && c < 6) bg = 'bg-sky-500/20';
-            else if (r >= 6 && r <= 8 && c >= 6 && c <= 8) bg = 'bg-violet-600/30';
-            else if (r === 7 && c >= 1 && c <= 5) bg = 'bg-rose-500/35';
-            else if (c === 7 && r >= 1 && r <= 5) bg = 'bg-emerald-500/35';
-            else if (r === 7 && c >= 9 && c <= 13) bg = 'bg-amber-400/35';
-            else if (c === 7 && r >= 9 && r <= 13) bg = 'bg-sky-500/35';
-            else if (trackIdx === 0) bg = 'bg-rose-500/50';
-            else if (trackIdx === 13) bg = 'bg-emerald-500/50';
-            else if (trackIdx === 26) bg = 'bg-amber-400/50';
-            else if (trackIdx === 39) bg = 'bg-sky-500/50';
+            let bg = 'bg-white';
+            if (r < 6 && c < 6) bg = 'bg-rose-100';
+            else if (r < 6 && c > 8) bg = 'bg-emerald-100';
+            else if (r > 8 && c > 8) bg = 'bg-amber-100';
+            else if (r > 8 && c < 6) bg = 'bg-sky-100';
+            else if (r >= 6 && r <= 8 && c >= 6 && c <= 8) bg = 'bg-violet-200';
+            else if (r === 7 && c >= 1 && c <= 5) bg = 'bg-rose-300';
+            else if (c === 7 && r >= 1 && r <= 5) bg = 'bg-emerald-300';
+            else if (r === 7 && c >= 9 && c <= 13) bg = 'bg-amber-300';
+            else if (c === 7 && r >= 9 && r <= 13) bg = 'bg-sky-300';
+            else if (trackIdx === 0) bg = 'bg-rose-400';
+            else if (trackIdx === 13) bg = 'bg-emerald-400';
+            else if (trackIdx === 26) bg = 'bg-amber-400';
+            else if (trackIdx === 39) bg = 'bg-sky-400';
 
             const isSafe = trackIdx !== undefined && SAFE_GLOBAL.has(trackIdx);
 
             return (
               <div key={key} className={`relative flex items-center justify-center rounded-[3px] ${bg}`}>
-                {isSafe && cellTokens.length === 0 && <Star className="w-2.5 h-2.5 text-white/40" />}
-                {r === 7 && c === 7 && cellTokens.length === 0 && <Trophy className="w-3.5 h-3.5 text-amber-300" />}
+                {isSafe && cellTokens.length === 0 && <Star className="w-2.5 h-2.5 text-slate-500" />}
+                {r === 7 && c === 7 && cellTokens.length === 0 && <Trophy className="w-3.5 h-3.5 text-amber-700" />}
                 <div className="flex flex-wrap items-center justify-center gap-0.5 z-10">
                   {cellTokens.map(({ player, tokenIdx, isMovable }) => (
                     <button
                       key={`${player.userId}-${tokenIdx}`}
-                      disabled={!isMovable || submitting}
+                      disabled={!isMovable || submitting || isRolling}
                       onClick={() => isMovable && handleMove(tokenIdx)}
-                      className={`w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full ${COLOR_STYLES[player.color].bg} border border-white/80 transition-transform ${
-                        isMovable ? 'ring-2 ring-white scale-125 animate-pulse cursor-pointer' : 'cursor-default'
+                      aria-label={`${player.username}'s token ${tokenIdx + 1}`}
+                      className={`relative h-4 w-4 rounded-full border-2 border-white ${COLOR_STYLES[player.color].token} transition-transform duration-100 sm:h-5 sm:w-5 ${
+                        isMovable ? `ring-2 ${COLOR_STYLES[player.color].ring} scale-125 animate-pulse cursor-pointer` : 'cursor-default'
                       }`}
-                    />
+                    >
+                      <span className="absolute left-[3px] top-[2px] h-1.5 w-1.5 rounded-full bg-white/80 shadow-sm sm:left-1 sm:top-1 sm:h-2 sm:w-2" />
+                    </button>
                   ))}
                 </div>
               </div>
@@ -298,21 +486,35 @@ export default function LudoBoard({ room, currentUserId, onMatchEnd }) {
         <div className="glass-card p-5 space-y-4">
           <div className="flex items-center justify-between">
             <span className="text-xs uppercase text-slate-400 font-semibold">Turn & Dice</span>
-            <span className={`text-xs font-bold ${COLOR_STYLES[currentPlayer?.color]?.text}`}>
-              {waitingForPlayers ? 'Waiting for player' : `${currentPlayer?.username}'s Turn`}
-            </span>
+            <div className="flex items-center gap-2">
+              <span className={`text-xs font-bold ${COLOR_STYLES[currentPlayer?.color]?.text}`}>
+                {waitingForPlayers ? 'Waiting for player' : `${currentPlayer?.username}'s Turn`}
+              </span>
+              <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${secondsLeft <= 8 ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-600'}`}>
+                {waitingForPlayers || state.finished ? '—' : `${secondsLeft}s`}
+              </span>
+            </div>
           </div>
           <div className="flex items-center gap-4">
-            <div className="w-16 h-16 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center text-3xl font-display font-bold text-amber-300">
-              {state.lastDice ?? '—'}
+            <div className={`ludo-dice flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border-2 border-slate-200 bg-white text-3xl font-display font-bold text-slate-900 ${isRolling ? 'ludo-dice-rolling' : ''}`}>
+              {isRolling ? <Dices className="h-8 w-8 text-rose-600" /> : state.lastDice ?? '—'}
             </div>
             <button
               onClick={handleRoll}
-              disabled={!isMyTurn || state.phase !== 'ROLL' || submitting}
+              disabled={!isMyTurn || state.phase !== 'ROLL' || submitting || isRolling}
               className="btn-primary flex-1 flex items-center justify-center gap-2 py-3.5"
             >
               <Dices className="w-5 h-5" />
               {state.phase === 'MOVE' && isMyTurn ? 'Select Token' : 'Roll Dice'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSoundEnabled((enabled) => !enabled)}
+              aria-label={soundEnabled ? 'Mute game sounds' : 'Enable game sounds'}
+              title={soundEnabled ? 'Mute game sounds' : 'Enable game sounds'}
+              className="rounded-xl border border-slate-200 bg-white p-2.5 text-slate-600 transition hover:bg-amber-50"
+            >
+              {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
             </button>
           </div>
           {isMyTurn && state.phase === 'MOVE' && (
@@ -323,12 +525,18 @@ export default function LudoBoard({ room, currentUserId, onMatchEnd }) {
 
         <div className="glass-card p-4 space-y-2">
           {state.players.map((p) => (
-            <div key={p.userId} className="flex items-center justify-between p-2 rounded-xl bg-white/[0.03] text-sm">
+            <div key={p.userId} className="flex items-center justify-between p-2 rounded-xl bg-slate-50 text-sm">
               <div className="flex items-center gap-2">
-                <span className={`w-3 h-3 rounded-full ${COLOR_STYLES[p.color].bg}`} />
+                <span className={`h-3.5 w-3.5 rounded-full border border-white ${COLOR_STYLES[p.color].token}`} />
                 <span>{p.username}</span>
               </div>
-              <span className="text-xs text-slate-300">{p.finishedCount}/4 Home</span>
+              <span className="text-xs text-slate-300">
+                {p.forfeited
+                  ? 'Forfeited'
+                  : (state.timeoutCounts?.[p.userId] || 0) > 0
+                    ? `${p.finishedCount}/4 · ${state.timeoutCounts[p.userId]}/3 missed`
+                    : `${p.finishedCount}/4 Home`}
+              </span>
             </div>
           ))}
         </div>

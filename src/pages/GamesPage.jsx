@@ -50,29 +50,27 @@ export default function GamesPage() {
         onCancel={() => setPendingEntry(null)}
         onProceed={confirmEntry}
       />
-      <div className="relative overflow-hidden rounded-[1.75rem] border border-violet-400/20 bg-gradient-to-br from-violet-600/20 via-[#11152c] to-cyan-600/10 p-5 sm:p-7">
-        <div className="pointer-events-none absolute -right-10 -top-16 h-48 w-48 rounded-full bg-fuchsia-500/15 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-16 right-1/4 h-40 w-40 rounded-full bg-cyan-400/10 blur-3xl" />
-        <div className="relative">
-          <span className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-cyan-300/20 bg-cyan-400/10 px-3 py-1 text-[10px] font-bold tracking-[0.16em] text-cyan-200">
-            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-cyan-300" />
-            NEXUS ARCADE
+      <div className="arcade-hero">
+        <div>
+          <span className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-[10px] font-bold tracking-[0.16em] text-emerald-800">
+            <span className="h-2 w-2 rounded-full bg-emerald-500" />
+            WEPLAY ARCADE
           </span>
-          <h1 className="max-w-xl font-display text-3xl font-bold leading-tight sm:text-4xl">
-            Pick your next <span className="bg-gradient-to-r from-violet-300 to-cyan-200 bg-clip-text text-transparent">adventure</span>
+          <h1 className="max-w-xl font-display text-3xl font-extrabold leading-tight sm:text-4xl">
+            Pick your next <span className="text-rose-600">adventure</span>
           </h1>
-          <p className="mt-2 max-w-xl text-sm leading-relaxed text-slate-300">
+          <p className="mt-2 max-w-xl text-sm leading-relaxed text-slate-700">
             Choose a game, set your stake, and challenge a friend—or jump in against AI.
           </p>
         </div>
       </div>
-      {error && <div role="alert" className="rounded-2xl border border-rose-400/20 bg-rose-500/15 p-3 text-sm text-rose-200">{error}</div>}
+      {error && <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 2xl:grid-cols-3">
         {store.DEFAULT_GAMES.map((game) => {
           const activeTier = selectedTier[game.slug] || 'Classic';
           return (
-            <article key={game.slug} className="glass-card group flex flex-col gap-4 rounded-[1.7rem] p-3.5 transition duration-300 hover:-translate-y-1 hover:border-violet-400/30 hover:shadow-neon sm:gap-5 sm:p-5">
+            <article key={game.slug} className="glass-card group flex flex-col gap-4 rounded-[1.7rem] p-3.5 sm:gap-5 sm:p-5">
               <GameThumbnail slug={game.slug} className="h-48 sm:h-52" />
               <div className="px-0.5">
                 <div className="flex items-start justify-between gap-2">
@@ -92,14 +90,14 @@ export default function GamesPage() {
                         key={t.tier}
                         onClick={() => setSelectedTier({ ...selectedTier, [game.slug]: t.tier })}
                         aria-pressed={activeTier === t.tier}
-                        className={`min-h-14 rounded-xl border px-1.5 py-2 text-left transition active:scale-95 sm:px-2 ${
+                        className={`min-h-14 rounded-xl border-b-4 px-1.5 py-2 text-left transition active:translate-y-0.5 sm:px-2 ${
                           activeTier === t.tier
-                            ? 'border-violet-400/70 bg-violet-500/20 text-white shadow-[0_0_18px_rgba(139,92,246,0.16)]'
-                            : 'border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/20'
+                            ? 'border-amber-400 bg-yellow-100 text-slate-900'
+                            : 'border-slate-200 bg-white text-slate-600 hover:bg-amber-50'
                         }`}
                       >
                         <p className="truncate text-[10px] font-bold sm:text-xs">{t.tier}</p>
-                        <p className="mt-0.5 flex items-center gap-0.5 text-[10px] text-amber-300 sm:gap-1 sm:text-[11px]">
+                        <p className="mt-0.5 flex items-center gap-0.5 text-[10px] text-amber-800 sm:gap-1 sm:text-[11px]">
                           <Coins className="w-3 h-3" /> {t.entryFee}
                         </p>
                       </button>

@@ -23,10 +23,10 @@ function randomFood(snakes) {
 
 function createInitialState(players) {
   const spawns = [
-    { body: [{ x: 4, y: 4 }, { x: 3, y: 4 }, { x: 2, y: 4 }], dir: 'RIGHT', color: '#8B5CF6' },
-    { body: [{ x: 23, y: 15 }, { x: 24, y: 15 }, { x: 25, y: 15 }], dir: 'LEFT', color: '#06B6D4' },
-    { body: [{ x: 23, y: 4 }, { x: 24, y: 4 }, { x: 25, y: 4 }], dir: 'LEFT', color: '#10B981' },
-    { body: [{ x: 4, y: 15 }, { x: 3, y: 15 }, { x: 2, y: 15 }], dir: 'RIGHT', color: '#F59E0B' },
+    { body: [{ x: 4, y: 4 }, { x: 3, y: 4 }, { x: 2, y: 4 }], dir: 'RIGHT', color: '#ef4444' },
+    { body: [{ x: 23, y: 15 }, { x: 24, y: 15 }, { x: 25, y: 15 }], dir: 'LEFT', color: '#0284c7' },
+    { body: [{ x: 23, y: 4 }, { x: 24, y: 4 }, { x: 25, y: 4 }], dir: 'LEFT', color: '#16a34a' },
+    { body: [{ x: 4, y: 15 }, { x: 3, y: 15 }, { x: 2, y: 15 }], dir: 'RIGHT', color: '#eab308' },
   ];
   const snakes = players.map((player, index) => {
     const spawn = spawns[index % spawns.length];
@@ -50,6 +50,7 @@ function createInitialState(players) {
     finished: false,
     winnerId: null,
     revision: 0,
+    matchId: `${players[0]?.userId || 'match'}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
   };
 }
 
@@ -131,9 +132,9 @@ function advanceSnakeState(state, inputs = {}) {
 function drawState(canvas, state) {
   if (!canvas || !state) return;
   const context = canvas.getContext('2d');
-  context.fillStyle = '#070b18';
+  context.fillStyle = '#fffdf5';
   context.fillRect(0, 0, GRID_W * CELL, GRID_H * CELL);
-  context.strokeStyle = 'rgba(255,255,255,0.04)';
+  context.strokeStyle = 'rgba(51,65,85,0.12)';
   for (let x = 0; x <= GRID_W; x++) {
     context.beginPath();
     context.moveTo(x * CELL, 0);
@@ -147,7 +148,7 @@ function drawState(canvas, state) {
     context.stroke();
   }
   for (const food of state.foods) {
-    context.fillStyle = food.type === 'golden' ? '#FBBF24' : '#F43F5E';
+    context.fillStyle = food.type === 'golden' ? '#eab308' : '#fb7185';
     context.beginPath();
     context.arc(food.x * CELL + CELL / 2, food.y * CELL + CELL / 2, food.type === 'golden' ? 7 : 5.5, 0, Math.PI * 2);
     context.fill();
@@ -158,7 +159,7 @@ function drawState(canvas, state) {
       context.fillStyle = snake.color;
       context.globalAlpha = index === 0 ? 1 : 0.85;
       context.beginPath();
-      context.roundRect(segment.x * CELL + 2, segment.y * CELL + 2, CELL - 4, CELL - 4, 4);
+      context.roundRect(segment.x * CELL + 2, segment.y * CELL + 2, CELL - 4, CELL - 4, 7);
       context.fill();
       context.globalAlpha = 1;
     });
@@ -273,6 +274,7 @@ export default function SnakeArena({ room, currentUserId, onMatchEnd }) {
             didWin: winner?.userId === currentUserId,
             isDraw: false,
             summary: `${winner?.username || 'A player'} won Neon Snake Battle (${winner?.score || 0} pts)`,
+            matchId: next.matchId,
           });
         }
       }
@@ -304,7 +306,10 @@ export default function SnakeArena({ room, currentUserId, onMatchEnd }) {
     onMatchEnd({
       didWin: winner?.userId === currentUserId,
       isDraw: false,
-      summary: `${winner?.username || 'A player'} won Neon Snake Battle (${winner?.score || 0} pts)`,
+      summary: room.gameState.forfeitedUserId
+        ? `${winner?.username || 'A player'} won Neon Snake Battle by forfeit!`
+        : `${winner?.username || 'A player'} won Neon Snake Battle (${winner?.score || 0} pts)`,
+      matchId: room.gameState.matchId,
     });
   }, [currentUserId, isLiveMatch, onMatchEnd, room.gameState]);
 
@@ -322,13 +327,13 @@ export default function SnakeArena({ room, currentUserId, onMatchEnd }) {
 
   return (
     <div className="flex flex-col items-center gap-5">
-      {waitingForPlayers && <p className="text-sm text-cyan-300">Waiting for another player to join…</p>}
+      {waitingForPlayers && <p className="text-sm text-sky-700">Waiting for another player to join…</p>}
       {isLiveMatch && !waitingForPlayers && !room.gameState && (
         <p className="text-sm text-slate-400">Waiting for the room host to start the match…</p>
       )}
-      {gameError && <p role="alert" className="text-sm text-rose-300">{gameError}</p>}
+      {gameError && <p role="alert" className="text-sm text-rose-700">{gameError}</p>}
       {room.gameState?.finished && (
-        <p className="text-sm font-semibold text-amber-300">
+        <p className="text-sm font-semibold text-amber-800">
           {room.gameState.snakes.find((snake) => snake.userId === room.gameState.winnerId)?.username || 'A player'} won Neon Snake Battle.
         </p>
       )}
@@ -338,12 +343,12 @@ export default function SnakeArena({ room, currentUserId, onMatchEnd }) {
             <div key={snake.userId} className={`glass-card px-3 py-1.5 flex items-center gap-2 ${!snake.alive ? 'opacity-45' : ''}`}>
               <span className="w-3 h-3 rounded-full" style={{ backgroundColor: snake.color }} />
               <span className="text-xs font-semibold">{snake.username}</span>
-              <span className="text-xs font-bold text-amber-300">{snake.score}</span>
+              <span className="text-xs font-bold text-amber-800">{snake.score}</span>
             </div>
           ))}
         </div>
-        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-xs font-bold">
-          <Timer className="w-4 h-4 text-cyan-400" /> {hud.seconds}s
+        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-yellow-100 border border-yellow-300 text-xs font-bold">
+          <Timer className="w-4 h-4 text-amber-700" /> {hud.seconds}s
         </div>
       </div>
 
@@ -351,7 +356,7 @@ export default function SnakeArena({ room, currentUserId, onMatchEnd }) {
         ref={canvasRef}
         width={GRID_W * CELL}
         height={GRID_H * CELL}
-        className="rounded-2xl border border-violet-500/30 shadow-neon max-w-full h-auto"
+        className="rounded-2xl border-4 border-slate-200 max-w-full h-auto"
       />
 
       <div className="flex flex-col items-center gap-1.5 sm:hidden">
