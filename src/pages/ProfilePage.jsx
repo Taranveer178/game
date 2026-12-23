@@ -1,20 +1,35 @@
 import React, { useState } from 'react';
-import { Save } from 'lucide-react';
+import { Copy, Gift, Save } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import * as store from '../services/platformStore';
+import Avatar from '../components/common/Avatar';
 
 const AVATARS = [
-  'https://api.dicebear.com/9.x/bottts-neutral/svg?seed=CyberFox',
-  'https://api.dicebear.com/9.x/bottts-neutral/svg?seed=NeonWolf',
-  'https://api.dicebear.com/9.x/bottts-neutral/svg?seed=ApexTitan',
-  'https://api.dicebear.com/9.x/bottts-neutral/svg?seed=NovaSpark',
+  '/avatars/neon-orbit.svg',
+  '/avatars/violet-fox.svg',
+  '/avatars/cyan-owl.svg',
+  '/avatars/gold-robot.svg',
 ];
 
 export default function ProfilePage() {
   const { user, refreshUser } = useAuth();
   const [username, setUsername] = useState(user?.username || '');
-  const [avatar, setAvatar] = useState(user?.avatar || '');
+  const [avatar, setAvatar] = useState(user?.avatar || AVATARS[0]);
   const [message, setMessage] = useState('');
+  const [referralMessage, setReferralMessage] = useState('');
+
+  const referralLink = user?.referralCode
+    ? `${window.location.origin}/register?ref=${encodeURIComponent(user.referralCode)}`
+    : '';
+
+  const copyReferralLink = async () => {
+    try {
+      await navigator.clipboard.writeText(referralLink);
+      setReferralMessage('Referral link copied!');
+    } catch {
+      setReferralMessage('Could not copy the link. Copy it from the field above.');
+    }
+  };
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -32,13 +47,41 @@ export default function ProfilePage() {
       {message && <div className="p-3 rounded-xl bg-emerald-500/15 text-emerald-300 text-sm">{message}</div>}
 
       <div className="glass-card p-6 flex items-center gap-5">
-        <img src={avatar || user?.avatar} alt={user?.username} className="w-20 h-20 rounded-2xl bg-slate-800" />
+        <Avatar src={avatar || user?.avatar} alt={user?.username} className="w-20 h-20 rounded-2xl bg-slate-800" />
         <div>
           <h2 className="font-display font-bold text-xl">{user?.username}</h2>
           <p className="text-xs text-slate-400">{user?.email}</p>
           <p className="text-xs font-mono text-cyan-400 mt-1">ID: {user?.userId} • Ref: {user?.referralCode}</p>
         </div>
       </div>
+
+      <section className="glass-card p-6 space-y-4">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-300 flex items-center justify-center">
+            <Gift className="w-5 h-5" />
+          </div>
+          <div>
+            <h2 className="font-display font-bold text-lg">Invite a friend</h2>
+            <p className="text-sm text-slate-400">You both get 500 coins when they join with your link.</p>
+          </div>
+        </div>
+        <div>
+          <label htmlFor="referral-link" className="block text-xs text-slate-400 mb-1.5">Your referral link</label>
+          <div className="flex gap-2">
+            <input
+              id="referral-link"
+              type="text"
+              readOnly
+              value={referralLink}
+              className="min-w-0 flex-1 px-3 py-2.5 rounded-xl bg-white/[0.05] border border-white/10 text-xs"
+            />
+            <button type="button" onClick={copyReferralLink} className="btn-secondary flex items-center gap-2 text-sm">
+              <Copy className="w-4 h-4" /> Copy
+            </button>
+          </div>
+          {referralMessage && <p role="status" className="text-xs text-cyan-300 mt-2">{referralMessage}</p>}
+        </div>
+      </section>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <div className="glass-card p-4">
@@ -75,7 +118,7 @@ export default function ProfilePage() {
               onClick={() => setAvatar(url)}
               className={`p-1 rounded-xl border ${avatar === url ? 'border-violet-500' : 'border-white/10'}`}
             >
-              <img src={url} alt="Avatar" className="w-10 h-10 rounded-lg" />
+              <Avatar src={url} alt="Avatar option" className="w-10 h-10 rounded-lg" />
             </button>
           ))}
         </div>

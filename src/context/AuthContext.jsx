@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
-import { auth, isFirebaseConfigured } from '../services/firebase';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { auth, db, isFirebaseConfigured } from '../services/firebase';
 import * as store from '../services/platformStore';
 
 const AuthContext = createContext(null);
@@ -8,6 +9,7 @@ const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [authError, setAuthError] = useState('');
 
   const refreshUser = useCallback(async () => {
     const u = await store.getCurrentUser();
@@ -17,16 +19,44 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     if (isFirebaseConfigured) {
-      const unsub = onAuthStateChanged(auth, async (fbUser) => {
-        if (fbUser) {
-          const profile = await store.getCurrentUser();
-          setUser(profile);
-        } else {
+      let unsubscribeProfile = null;
+      const unsubscribeAuth = onAuthStateChanged(auth, (fbUser) => {
+        if (unsubscribeProfile) unsubscribeProfile();
+        if (!fbUser) {
           setUser(null);
+          setAuthError('');
+          setLoading(false);
+          return;
         }
-        setLoading(false);
+
+        unsubscribeProfile = onSnapshot(
+          doc(db, 'users', fbUser.uid),
+          (profileSnapshot) => {
+            if (!profileSnapshot.exists()) {
+              setUser(null);
+              setAuthError('Your account profile was not found in Firestore.');
+            } else {
+              setUser({ id: profileSnapshot.id, ...profileSnapshot.data() });
+              setAuthError('');
+            }
+            setLoading(false);
+          },
+          (error) => {
+            console.error('Unable to load the signed-in user profile:', error);
+            setUser(null);
+            setAuthError(
+              error.code === 'permission-denied'
+                ? 'Firestore denied access to your profile. Publish firestore.rules to the Firebase project configured in the app, then sign in again.'
+                : error.message || 'Unable to load your account profile'
+            );
+            setLoading(false);
+          }
+        );
       });
-      return () => unsub();
+      return () => {
+        unsubscribeAuth();
+        if (unsubscribeProfile) unsubscribeProfile();
+      };
     } else {
       refreshUser();
     }
@@ -35,12 +65,14 @@ export function AuthProvider({ children }) {
   const login = async (email, password) => {
     const u = await store.loginUser({ email, password });
     setUser(u);
+    setAuthError('');
     return u;
   };
 
   const register = async (payload) => {
     const u = await store.registerUser(payload);
     setUser(u);
+    setAuthError('');
     return u;
   };
 
@@ -50,9 +82,10 @@ export function AuthProvider({ children }) {
     return u;
   };
 
-  const googleLogin = async () => {
-    const u = await store.loginWithGoogle();
+  const googleLogin = async (referralCode) => {
+    const u = await store.loginWithGoogle(referralCode);
     setUser(u);
+    setAuthError('');
     return u;
   };
 
@@ -70,6 +103,7 @@ export function AuthProvider({ children }) {
       value={{
         user,
         loading,
+        authError,
         isFirebaseLive: isFirebaseConfigured,
         login,
         register,

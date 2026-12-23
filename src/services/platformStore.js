@@ -19,8 +19,10 @@ import {
   limit,
   onSnapshot,
   runTransaction,
+  writeBatch,
 } from 'firebase/firestore';
-import { auth, db, googleProvider, isFirebaseConfigured } from './firebase';
+import { httpsCallable } from 'firebase/functions';
+import { auth, db, functions, googleProvider, isFirebaseConfigured } from './firebase';
 
 const LS_KEYS = {
   USERS: 'nx_cf_users',
@@ -158,6 +160,21 @@ export async function getCurrentUser() {
   return users.find((u) => u.id === uid) || null;
 }
 
+async function applyReferralReward(code) {
+  if (!code) return;
+
+  try {
+    const applyReferral = httpsCallable(functions, 'applyReferral');
+    await applyReferral({ code });
+  } catch (error) {
+    console.error('Unable to apply referral rewards:', error);
+    const reason = error.code === 'functions/not-found'
+      ? 'The referral function is not deployed yet. Deploy Firebase Functions and try again.'
+      : error.message || 'Please try again later.';
+    throw new Error(`Your account was created, but its referral reward could not be applied. ${reason}`);
+  }
+}
+
 export async function registerUser({ username, email, password, referralCode }) {
   if (isFirebaseConfigured) {
     const cred = await createUserWithEmailAndPassword(auth, email, password);
@@ -186,7 +203,8 @@ export async function registerUser({ username, email, password, referralCode }) 
       description: 'Welcome bonus for joining NexusPlay',
       createdAt: new Date().toISOString(),
     });
-    return { id: cred.user.uid, ...profile };
+    await applyReferralReward(profile.referredByCode);
+    return getCurrentUser();
   }
 
   ensureLocalSeed();
@@ -204,6 +222,7 @@ export async function registerUser({ username, email, password, referralCode }) 
     isBlocked: false,
     coinBalance: 1000,
     referralCode: `NX-${randCode(6)}`,
+    referredByCode: referralCode?.trim().toUpperCase() || null,
     avatar: `https://api.dicebear.com/9.x/bottts-neutral/svg?seed=${encodeURIComponent(username.trim())}`,
     lastDailyRewardAt: null,
     dailyStreak: 0,
@@ -225,19 +244,30 @@ export async function registerUser({ username, email, password, referralCode }) 
 
   if (referralCode && referralCode.trim()) {
     const refUser = users.find((u) => u.referralCode === referralCode.trim().toUpperCase());
-    if (refUser) {
-      refUser.coinBalance += 250;
-      refUser.stats.totalCoinsEarned += 250;
-      newUser.coinBalance += 150;
-      newUser.stats.totalCoinsEarned += 150;
+    if (refUser && refUser.id !== newUser.id) {
+      const bonus = 500;
+      refUser.coinBalance += bonus;
+      refUser.stats.totalCoinsEarned += bonus;
+      newUser.coinBalance += bonus;
+      newUser.stats.totalCoinsEarned += bonus;
       txs.unshift({
         id: `tx_ref_${Date.now()}`,
         userId: newUser.id,
         type: 'REFERRAL_BONUS',
         direction: 'credit',
-        amount: 150,
+        amount: bonus,
         balanceAfter: newUser.coinBalance,
-        description: `Referral signup bonus from ${refUser.username}`,
+        description: `Referral bonus for joining with ${refUser.username}'s code`,
+        createdAt: new Date().toISOString(),
+      });
+      txs.unshift({
+        id: `tx_referrer_${Date.now()}`,
+        userId: refUser.id,
+        type: 'REFERRAL_BONUS',
+        direction: 'credit',
+        amount: bonus,
+        balanceAfter: refUser.coinBalance,
+        description: `Referral bonus for inviting ${newUser.username}`,
         createdAt: new Date().toISOString(),
       });
     }
@@ -295,7 +325,7 @@ export async function loginInstantTestPlayer(asAdmin = false) {
   return demo;
 }
 
-export async function loginWithGoogle() {
+export async function loginWithGoogle(referralCode = '') {
   if (!isFirebaseConfigured) {
     throw new Error('Add Firebase credentials in .env to enable Google Sign-In');
   }
@@ -311,16 +341,35 @@ export async function loginWithGoogle() {
       isBlocked: false,
       coinBalance: 1000,
       referralCode: `NX-${randCode(6)}`,
-      avatar: cred.user.photoURL || `https://api.dicebear.com/9.x/bottts-neutral/svg?seed=${cred.user.uid}`,
+      referredByCode: referralCode?.trim().toUpperCase() || null,
+      avatar: '/avatars/neon-orbit.svg',
       lastDailyRewardAt: null,
       dailyStreak: 0,
       stats: { gamesPlayed: 0, wins: 0, losses: 0, draws: 0, totalCoinsEarned: 0 },
       createdAt: new Date().toISOString(),
     };
-    await setDoc(ref, profile);
-    return { id: cred.user.uid, ...profile };
+    const txRef = doc(collection(db, 'transactions'));
+    const batch = writeBatch(db);
+    batch.set(ref, profile);
+    batch.set(txRef, {
+      userId: cred.user.uid,
+      type: 'WELCOME_BONUS',
+      direction: 'credit',
+      amount: 1000,
+      balanceAfter: 1000,
+      description: 'Welcome bonus for joining NexusPlay',
+      createdAt: new Date().toISOString(),
+    });
+    await batch.commit();
+    await applyReferralReward(profile.referredByCode);
+    return getCurrentUser();
   }
-  return { id: snap.id, ...snap.data() };
+  const profile = { id: snap.id, ...snap.data() };
+  if (profile.isBlocked) {
+    await signOut(auth);
+    throw new Error('Your account has been suspended');
+  }
+  return profile;
 }
 
 export async function sendResetPassword(email) {

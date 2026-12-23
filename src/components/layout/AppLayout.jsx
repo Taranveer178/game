@@ -16,6 +16,7 @@ import {
   Cpu,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import Avatar from '../common/Avatar';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Home', icon: Home, end: true },
@@ -89,7 +90,7 @@ export default function AppLayout() {
 
         <div className="p-4 border-t border-white/10">
           <div className="glass-card p-3 flex items-center gap-3 mb-3">
-            <img src={user?.avatar} alt={user?.username} className="w-9 h-9 rounded-full bg-slate-800" />
+            <Avatar src={user?.avatar} alt={user?.username} className="w-9 h-9 rounded-full bg-slate-800" />
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold truncate">{user?.username}</p>
               <p className="text-xs text-slate-400 truncate">{user?.userId}</p>
@@ -186,7 +187,7 @@ export default function AppLayout() {
               <span className="text-[11px] text-amber-200/70 hidden sm:inline">Coins</span>
             </NavLink>
             <NavLink to="/profile" className="lg:hidden">
-              <img src={user?.avatar} alt={user?.username} className="w-8 h-8 rounded-full border border-white/20" />
+              <Avatar src={user?.avatar} alt={user?.username} className="w-8 h-8 rounded-full border border-white/20" />
             </NavLink>
           </div>
         </header>

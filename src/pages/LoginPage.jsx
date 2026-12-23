@@ -4,7 +4,7 @@ import { Gamepad2, Lock, Mail, ArrowRight, Zap, Shield } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export default function LoginPage() {
-  const { login, instantTestPlay, googleLogin, isFirebaseLive } = useAuth();
+  const { login, instantTestPlay, googleLogin, isFirebaseLive, authError } = useAuth();
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -26,8 +26,29 @@ export default function LoginPage() {
   };
 
   const handleTestPlay = async (asAdmin = false) => {
-    await instantTestPlay(asAdmin);
-    navigate('/');
+    setError('');
+    setLoading(true);
+    try {
+      await instantTestPlay(asAdmin);
+      navigate('/');
+    } catch (err) {
+      setError(err.message || 'Unable to start test play');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleGoogleLogin = async () => {
+    setError('');
+    setLoading(true);
+    try {
+      await googleLogin();
+      navigate('/');
+    } catch (err) {
+      setError(err.message || 'Google sign-in failed');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -68,9 +89,9 @@ export default function LoginPage() {
           </div>
         )}
 
-        {error && (
+        {(error || authError) && (
           <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-sm">
-            {error}
+            {error || authError}
           </div>
         )}
 
@@ -80,7 +101,7 @@ export default function LoginPage() {
             <div className="relative">
               <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-3.5" />
               <input
-                type="text"
+                type={isFirebaseLive ? 'email' : 'text'}
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -114,7 +135,7 @@ export default function LoginPage() {
         </form>
 
         {isFirebaseLive && (
-          <button onClick={googleLogin} className="btn-secondary w-full text-sm">
+          <button onClick={handleGoogleLogin} disabled={loading} className="btn-secondary w-full text-sm">
             Continue with Google
           </button>
         )}

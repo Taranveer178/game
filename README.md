@@ -16,10 +16,16 @@ Open `http://localhost:5173` and click **"Play as Player"** or **"Test as Admin"
 ---
 
 ## 2. Connect Firebase (For Live Auth & Cloud Firestore)
-1. Create a project in the [Firebase Console](https://console.firebase.google.com/).
-2. Enable **Authentication** (Email/Password and Google).
-3. Enable **Cloud Firestore** and deploy `firestore.rules`.
-4. Copy `.env.example` to `.env` (or add these variables in Cloudflare Pages):
+1. Use the existing Firebase Web App configuration in `src/services/firebase.js`, or supply it through `.env` locally and Cloudflare's build environment.
+2. In Firebase Authentication, enable **Email/Password** and **Google** sign-in.
+3. Add `localhost` and your deployed hostname to Authentication's authorized domains for Google popup sign-in.
+4. Enable **Cloud Firestore** and upgrade to the Firebase Blaze plan for Cloud Functions deployment. Install the referral function dependencies with `npm install --prefix functions`.
+5. Publish the Firestore rules and referral function to the same Firebase project:
+   ```bash
+   npx firebase-tools deploy --only firestore:rules,functions --project game-f5a21
+   ```
+   Sign in first with `npx firebase-tools login` if prompted. The `firebase.json` file maps Firestore rules and Functions deployments.
+6. To override the bundled Web App configuration, copy `.env.example` to `.env` (or add these variables in Cloudflare Pages):
    - `VITE_FIREBASE_API_KEY`
    - `VITE_FIREBASE_AUTH_DOMAIN`
    - `VITE_FIREBASE_PROJECT_ID`
@@ -27,7 +33,11 @@ Open `http://localhost:5173` and click **"Play as Player"** or **"Test as Admin"
    - `VITE_FIREBASE_MESSAGING_SENDER_ID`
    - `VITE_FIREBASE_APP_ID`
 
-Once those variables are present, the app automatically switches from **Instant Test Mode** to **Firebase Live**.
+The existing project configuration enables **Firebase Live** by default; setting these variables overrides its values.
+
+Only use Firebase's public Web App configuration in the frontend. Never put a service-account key or other private cloud keypair in client code or a `VITE_` variable.
+
+Players can share their referral link from their profile. A new account created with a valid code earns 500 coins, and the referrer receives 500 coins as well. Firebase Live Mode applies the reward through the deployed callable function; local test mode applies it in local storage.
 
 ---
 

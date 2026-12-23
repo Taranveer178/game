@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Trophy, Medal } from 'lucide-react';
 import * as store from '../services/platformStore';
+import Avatar from '../components/common/Avatar';
 
 export default function LeaderboardPage() {
   const [rankings, setRankings] = useState([]);
@@ -44,7 +45,7 @@ export default function LeaderboardPage() {
                 </td>
                 <td className="px-5 py-3.5">
                   <div className="flex items-center gap-3">
-                    <img src={row.avatar} alt={row.username} className="w-8 h-8 rounded-full" />
+                    <Avatar src={row.avatar} alt={row.username} className="w-8 h-8 rounded-full" />
                     <span className="font-semibold">{row.username}</span>
                   </div>
                 </td>

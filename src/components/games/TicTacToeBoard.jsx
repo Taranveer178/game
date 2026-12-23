@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { RotateCcw, Trophy } from 'lucide-react';
+import Avatar from '../common/Avatar';
 
 const WIN_LINES = [
   [0, 1, 2], [3, 4, 5], [6, 7, 8],
@@ -104,8 +105,8 @@ export default function TicTacToeBoard({ room, currentUserId, onMatchEnd, onRema
               !result && turnSymbol === sym ? 'border-violet-500 shadow-neon bg-violet-500/10' : ''
             }`}
           >
-            <img
-              src={p?.avatar || `https://api.dicebear.com/9.x/bottts-neutral/svg?seed=${p?.username}`}
+            <Avatar
+              src={p?.avatar}
               alt={p?.username}
               className="w-10 h-10 rounded-full bg-slate-800"
             />

@@ -4,7 +4,7 @@ import { Gamepad2, Mail, Lock, User, Gift, ArrowRight } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export default function RegisterPage() {
-  const { register } = useAuth();
+  const { register, googleLogin, isFirebaseLive } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
@@ -24,6 +24,19 @@ export default function RegisterPage() {
       navigate('/');
     } catch (err) {
       setError(err.message || 'Registration failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleGoogleRegister = async () => {
+    setError('');
+    setLoading(true);
+    try {
+      await googleLogin(referralCode);
+      navigate('/');
+    } catch (err) {
+      setError(err.message || 'Google sign-up failed');
     } finally {
       setLoading(false);
     }
@@ -98,6 +111,12 @@ export default function RegisterPage() {
             {loading ? 'Creating...' : 'Claim 1,000 Coins & Play'} <ArrowRight className="w-4 h-4" />
           </button>
         </form>
+
+        {isFirebaseLive && (
+          <button onClick={handleGoogleRegister} disabled={loading} className="btn-secondary w-full text-sm">
+            Continue with Google
+          </button>
+        )}
 
         <p className="text-center text-sm text-slate-400">
           Already registered?{' '}
