@@ -77,10 +77,10 @@ export function AuthProvider({ children }) {
   };
 
   const register = async (payload) => {
-    const u = await store.registerUser(payload);
-    setUser(u);
+    const result = await store.registerUser(payload);
+    setUser(result.user);
     setAuthError('');
-    return u;
+    return result;
   };
 
   const instantTestPlay = async (asAdmin = false) => {
@@ -90,10 +90,10 @@ export function AuthProvider({ children }) {
   };
 
   const googleLogin = async (referralCode) => {
-    const u = await store.loginWithGoogle(referralCode);
-    setUser(u);
+    const result = await store.loginWithGoogle(referralCode);
+    setUser(result.user);
     setAuthError('');
-    return u;
+    return result;
   };
 
   const startGuestSession = async (username) => {

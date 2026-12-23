@@ -1,0 +1,16 @@
+User-agent: *
+Allow: /
+Disallow: /login
+Disallow: /register
+Disallow: /forgot-password
+Disallow: /guest
+Disallow: /dashboard
+Disallow: /games
+Disallow: /leaderboard
+Disallow: /profile
+Disallow: /wallet
+Disallow: /admin
+Disallow: /rooms
+Disallow: /guest/rooms
+
+Sitemap: https://game.taranveer.in/sitemap.xml

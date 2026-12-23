@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Coins, Gift, Trophy, Zap, Copy, Check, Users, ArrowRight, Target } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import * as store from '../services/platformStore';
@@ -9,6 +9,7 @@ import RoomEntryConfirmation from '../components/common/RoomEntryConfirmation';
 export default function DashboardPage() {
   const { user, refreshUser } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [rooms, setRooms] = useState([]);
   const [matches, setMatches] = useState([]);
@@ -17,6 +18,7 @@ export default function DashboardPage() {
   const [toast, setToast] = useState('');
   const [pendingEntry, setPendingEntry] = useState(null);
   const [processingEntry, setProcessingEntry] = useState(false);
+  const [referralNotice, setReferralNotice] = useState(location.state?.referralNotice || '');
 
   const loadData = async () => {
     const [r, m, l] = await Promise.all([
@@ -80,6 +82,12 @@ export default function DashboardPage() {
         onCancel={() => setPendingEntry(null)}
         onProceed={confirmEntry}
       />
+      {referralNotice && (
+        <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-sm text-amber-900">
+          <span>{referralNotice}</span>
+          <button onClick={() => setReferralNotice('')} className="shrink-0 text-xs underline">Dismiss</button>
+        </div>
+      )}
       {toast && (
         <div className="p-3.5 rounded-xl bg-violet-50 border border-violet-200 text-sm text-violet-900 flex justify-between">
           <span>{toast}</span>

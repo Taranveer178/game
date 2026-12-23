@@ -20,8 +20,8 @@ export default function RegisterPage() {
     setError('');
     setLoading(true);
     try {
-      await register({ username, email, password, referralCode });
-      navigate('/dashboard');
+      const result = await register({ username, email, password, referralCode });
+      navigate('/dashboard', { state: { referralNotice: result.referralNotice } });
     } catch (err) {
       setError(err.message || 'Registration failed');
     } finally {
@@ -33,8 +33,8 @@ export default function RegisterPage() {
     setError('');
     setLoading(true);
     try {
-      await googleLogin(referralCode);
-      navigate('/dashboard');
+      const result = await googleLogin(referralCode);
+      navigate('/dashboard', { state: { referralNotice: result.referralNotice } });
     } catch (err) {
       setError(err.message || 'Google sign-up failed');
     } finally {
@@ -122,6 +122,12 @@ export default function RegisterPage() {
           Already registered?{' '}
           <Link to="/login" className="text-rose-700 font-semibold">
             Sign in
+          </Link>
+        </p>
+        <p className="text-center text-sm text-slate-400">
+          Not ready to sign up?{' '}
+          <Link to="/guest" className="text-emerald-700 font-semibold hover:text-emerald-900">
+            Continue as guest
           </Link>
         </p>
       </div>

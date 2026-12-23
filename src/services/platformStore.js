@@ -221,17 +221,25 @@ export async function getCurrentUser() {
 }
 
 async function applyReferralReward(code) {
-  if (!code) return;
+  if (!code) return '';
 
   try {
     const applyReferral = httpsCallable(functions, 'applyReferral');
-    await applyReferral({ code });
+    const response = await applyReferral({ code });
+    if (response.data?.applied || response.data?.reason === 'already-applied') return '';
+    if (response.data?.reason === 'invalid-code') {
+      return 'Your account was created, but that referral code was not found. No referral bonus was applied.';
+    }
+    if (response.data?.reason === 'self-referral') {
+      return 'Your account was created, but a referral code cannot refer you to yourself.';
+    }
+    return 'Your account was created, but the referral bonus was not applied. Please check the referral code.';
   } catch (error) {
     console.error('Unable to apply referral rewards:', error);
     const reason = error.code === 'functions/not-found'
       ? 'The referral function is not deployed yet. Deploy Firebase Functions and try again.'
       : error.message || 'Please try again later.';
-    throw new Error(`Your account was created, but its referral reward could not be applied. ${reason}`);
+    return `Your account was created, but its referral reward could not be applied. ${reason}`;
   }
 }
 
@@ -263,8 +271,8 @@ export async function registerUser({ username, email, password, referralCode }) 
       description: 'Welcome bonus for joining WePlay',
       createdAt: new Date().toISOString(),
     });
-    await applyReferralReward(profile.referredByCode);
-    return getCurrentUser();
+    const referralNotice = await applyReferralReward(profile.referredByCode);
+    return { user: await getCurrentUser(), referralNotice };
   }
 
   ensureLocalSeed();
@@ -302,6 +310,7 @@ export async function registerUser({ username, email, password, referralCode }) 
     createdAt: new Date().toISOString(),
   });
 
+  let referralNotice = '';
   if (referralCode && referralCode.trim()) {
     const refUser = users.find((u) => u.referralCode === referralCode.trim().toUpperCase());
     if (refUser && refUser.id !== newUser.id) {
@@ -330,6 +339,8 @@ export async function registerUser({ username, email, password, referralCode }) 
         description: `Referral bonus for inviting ${newUser.username}`,
         createdAt: new Date().toISOString(),
       });
+    } else {
+      referralNotice = 'Your account was created, but that referral code was not found. No referral bonus was applied.';
     }
   }
 
@@ -337,7 +348,7 @@ export async function registerUser({ username, email, password, referralCode }) 
   writeLS(LS_KEYS.USERS, users);
   writeLS(LS_KEYS.TXS, txs);
   localStorage.setItem(LS_KEYS.CURRENT_UID, newUser.id);
-  return newUser;
+  return { user: newUser, referralNotice };
 }
 
 export async function loginUser({ email, password }) {
@@ -374,11 +385,12 @@ export async function loginInstantTestPlayer(asAdmin = false) {
   }
   let demo = users.find((u) => u.email === 'player@nexusplay.local');
   if (!demo) {
-    demo = await registerUser({
+    const result = await registerUser({
       username: `Player_${randCode(3)}`,
       email: 'player@nexusplay.local',
       password: 'Password123',
     });
+    demo = result.user;
   } else {
     localStorage.setItem(LS_KEYS.CURRENT_UID, demo.id);
   }
@@ -421,15 +433,15 @@ export async function loginWithGoogle(referralCode = '') {
       createdAt: new Date().toISOString(),
     });
     await batch.commit();
-    await applyReferralReward(profile.referredByCode);
-    return getCurrentUser();
+    const referralNotice = await applyReferralReward(profile.referredByCode);
+    return { user: await getCurrentUser(), referralNotice };
   }
   const profile = { id: snap.id, ...snap.data() };
   if (profile.isBlocked) {
     await signOut(auth);
     throw new Error('Your account has been suspended');
   }
-  return profile;
+  return { user: profile, referralNotice: '' };
 }
 
 export async function sendResetPassword(email) {
