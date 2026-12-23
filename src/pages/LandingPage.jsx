@@ -7,6 +7,7 @@ import GameThumbnail from '../components/common/GameThumbnail';
 
 export default function LandingPage() {
   const { user } = useAuth();
+  const homePath = user?.isGuest ? '/guest/rooms' : user ? '/dashboard' : '/register';
 
   return (
     <div className="min-h-screen bg-[#fff9e9] text-slate-900">
@@ -22,13 +23,16 @@ export default function LandingPage() {
         </Link>
         <nav className="flex items-center gap-2 sm:gap-3" aria-label="Account navigation">
           {user ? (
-            <Link to="/dashboard" className="btn-primary inline-flex items-center gap-2 text-sm">
-              Go to dashboard <ArrowRight className="h-4 w-4" />
+            <Link to={homePath} className="btn-primary inline-flex items-center gap-2 text-sm">
+              {user.isGuest ? 'Back to guest rooms' : 'Go to dashboard'} <ArrowRight className="h-4 w-4" />
             </Link>
           ) : (
             <>
               <Link to="/login" className="rounded-xl px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-amber-100">
                 Sign in
+              </Link>
+              <Link to="/guest" className="hidden rounded-xl px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50 sm:inline-flex">
+                Play as guest
               </Link>
               <Link to="/register" className="btn-primary text-sm">
                 Join free
@@ -51,8 +55,11 @@ export default function LandingPage() {
               Challenge friends or take on AI in classic favorites and quick-fire multiplayer games. Every match is a new chance to climb the leaderboard.
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
-              <Link to={user ? '/dashboard' : '/register'} className="btn-primary inline-flex items-center gap-2 px-5">
-                {user ? 'Open dashboard' : 'Get started for free'} <ArrowRight className="h-4 w-4" />
+              <Link to={homePath} className="btn-primary inline-flex items-center gap-2 px-5">
+                {user?.isGuest ? 'Back to guest rooms' : user ? 'Open dashboard' : 'Get started for free'} <ArrowRight className="h-4 w-4" />
+              </Link>
+              <Link to="/guest" className="btn-secondary inline-flex items-center gap-2">
+                Play as guest
               </Link>
               <a href="#games" className="btn-secondary inline-flex items-center gap-2">
                 <Gamepad2 className="h-4 w-4" /> Explore games

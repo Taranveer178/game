@@ -2,6 +2,8 @@ import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInAnonymously,
+  deleteUser,
   sendPasswordResetEmail,
   signOut,
 } from 'firebase/auth';
@@ -36,6 +38,56 @@ const LS_KEYS = {
   MATCHES: 'nx_cf_matches',
   GAMES: 'nx_cf_games',
 };
+const GUEST_SESSION_KEY = 'nx_cf_guest_session';
+
+function makeGuestUser(id, username) {
+  return {
+    id,
+    username,
+    avatar: '/avatars/cyan-owl.svg',
+    role: 'guest',
+    isGuest: true,
+  };
+}
+
+export function getGuestUser(id) {
+  const savedGuest = JSON.parse(sessionStorage.getItem(GUEST_SESSION_KEY) || 'null');
+  if (!id && !savedGuest?.id) return null;
+  return makeGuestUser(id || savedGuest.id, savedGuest?.username || 'Guest');
+}
+
+export async function beginGuestSession(username) {
+  const name = username.trim();
+  if (name.length < 2 || name.length > 20) {
+    throw new Error('Choose a name between 2 and 20 characters');
+  }
+
+  if (isFirebaseConfigured) {
+    let credential;
+    if (auth.currentUser?.isAnonymous) {
+      credential = { user: auth.currentUser };
+    } else {
+      try {
+        credential = await signInAnonymously(auth);
+      } catch (error) {
+        if (['auth/admin-restricted-operation', 'auth/operation-not-allowed'].includes(error.code)) {
+          throw new Error(
+            'Guest sign-in is disabled in Firebase. Enable the Anonymous provider in Firebase Console under Authentication > Sign-in method, then try again.'
+          );
+        }
+        throw error;
+      }
+    }
+    const guest = makeGuestUser(credential.user.uid, name);
+    sessionStorage.setItem(GUEST_SESSION_KEY, JSON.stringify(guest));
+    return guest;
+  }
+
+  localStorage.removeItem(LS_KEYS.CURRENT_UID);
+  const guest = makeGuestUser(`guest_${randCode(12)}`, name);
+  sessionStorage.setItem(GUEST_SESSION_KEY, JSON.stringify(guest));
+  return guest;
+}
 
 export const DEFAULT_GAMES = [
   {
@@ -154,14 +206,18 @@ export async function getCurrentUser() {
   if (isFirebaseConfigured) {
     const fbUser = auth.currentUser;
     if (!fbUser) return null;
+    if (fbUser.isAnonymous) return getGuestUser(fbUser.uid);
     const snap = await getDoc(doc(db, 'users', fbUser.uid));
     return snap.exists() ? { id: snap.id, ...snap.data() } : null;
   }
   ensureLocalSeed();
   const uid = localStorage.getItem(LS_KEYS.CURRENT_UID);
-  if (!uid) return null;
-  const users = readLS(LS_KEYS.USERS, []);
-  return users.find((u) => u.id === uid) || null;
+  if (uid) {
+    const users = readLS(LS_KEYS.USERS, []);
+    const user = users.find((entry) => entry.id === uid);
+    if (user) return user;
+  }
+  return getGuestUser();
 }
 
 async function applyReferralReward(code) {
@@ -386,10 +442,15 @@ export async function sendResetPassword(email) {
 
 export async function logoutUser() {
   if (isFirebaseConfigured) {
-    await signOut(auth);
+    if (auth.currentUser?.isAnonymous) {
+      await deleteUser(auth.currentUser);
+    } else {
+      await signOut(auth);
+    }
   } else {
     localStorage.removeItem(LS_KEYS.CURRENT_UID);
   }
+  sessionStorage.removeItem(GUEST_SESSION_KEY);
 }
 
 export async function updateUserProfile(uid, { username, avatar }) {
@@ -556,7 +617,10 @@ export async function createOrJoinRoom({ gameType, tier = 'Classic', entryFee = 
   if (!Number.isFinite(entryFee) || entryFee < 0) {
     throw new Error('Room entry fee must be a non-negative number');
   }
-  if (user.coinBalance < entryFee) {
+  if (user.isGuest && entryFee !== 0) {
+    throw new Error('Guest rooms must be free to play');
+  }
+  if (!user.isGuest && user.coinBalance < entryFee) {
     throw new Error(`You need ${entryFee} coins to enter this room`);
   }
 
@@ -602,6 +666,10 @@ export async function createOrJoinRoom({ gameType, tier = 'Classic', entryFee = 
   };
 
   if (isFirebaseConfigured) {
+    if (user.isGuest) {
+      const docRef = await addDoc(collection(db, 'rooms'), roomPayload);
+      return { id: docRef.id, ...roomPayload };
+    }
     const balanceAfter = await runTransaction(db, async (tx) => {
       const uRef = doc(db, 'users', user.id);
       const uSnap = await tx.get(uRef);
@@ -625,7 +693,7 @@ export async function createOrJoinRoom({ gameType, tier = 'Classic', entryFee = 
 
   const users = readLS(LS_KEYS.USERS, []);
   const u = users.find((x) => x.id === user.id);
-  if (u && entryFee > 0) {
+  if (!user.isGuest && u && entryFee > 0) {
     u.coinBalance -= entryFee;
     writeLS(LS_KEYS.USERS, users);
     const txs = readLS(LS_KEYS.TXS, []);
@@ -683,6 +751,31 @@ export async function joinExistingRoom(idOrCode, user) {
     if (alreadyIn) return targetDoc;
     if (targetDoc.status !== 'waiting') throw new Error('This room has already started');
     if (targetDoc.players.length >= targetDoc.maxPlayers) throw new Error('Room is full');
+    if (user.isGuest && targetDoc.entryFee !== 0) {
+      throw new Error('Guests can only join free rooms');
+    }
+    if (user.isGuest) {
+      await runTransaction(db, async (tx) => {
+        const rRef = doc(db, 'rooms', targetDoc.id);
+        const rSnap = await tx.get(rRef);
+        if (!rSnap.exists()) throw new Error('Room not found');
+        const rData = rSnap.data();
+        if (rData.players.some((p) => p.userId === user.id)) return;
+        if (rData.status !== 'waiting') throw new Error('This room has already started');
+        if (rData.players.length >= rData.maxPlayers) throw new Error('Room is full');
+        if (rData.entryFee !== 0) throw new Error('Guests can only join free rooms');
+        const updatedPlayers = [
+          ...rData.players,
+          { userId: user.id, username: user.username, avatar: user.avatar, seatIndex: rData.players.length, isBot: false },
+        ];
+        tx.update(rRef, {
+          players: updatedPlayers,
+          status: updatedPlayers.length >= rData.minPlayers ? 'playing' : 'waiting',
+        });
+      });
+      const refreshed = await getDoc(doc(db, 'rooms', targetDoc.id));
+      return { id: refreshed.id, ...refreshed.data() };
+    }
     if (user.coinBalance < targetDoc.entryFee) throw new Error(`Need ${targetDoc.entryFee} coins to join`);
 
     const didJoin = await runTransaction(db, async (tx) => {
@@ -730,7 +823,8 @@ export async function joinExistingRoom(idOrCode, user) {
   if (alreadyIn) return room;
   if (room.status !== 'waiting') throw new Error('This room has already started');
   if (room.players.length >= room.maxPlayers) throw new Error('Room is full');
-  if (user.coinBalance < room.entryFee) throw new Error(`Need ${room.entryFee} coins to join`);
+  if (user.isGuest && room.entryFee !== 0) throw new Error('Guests can only join free rooms');
+  if (!user.isGuest && user.coinBalance < room.entryFee) throw new Error(`Need ${room.entryFee} coins to join`);
 
   room.players.push({
     userId: user.id,
@@ -743,23 +837,29 @@ export async function joinExistingRoom(idOrCode, user) {
 
   const users = readLS(LS_KEYS.USERS, []);
   const u = users.find((x) => x.id === user.id);
-  if (u) {
+  if (!user.isGuest && u) {
     u.coinBalance -= room.entryFee;
     writeLS(LS_KEYS.USERS, users);
   }
 
-  const txs = readLS(LS_KEYS.TXS, []);
-  txs.unshift({
-    id: `tx_${Date.now()}`,
-    userId: user.id,
-    type: 'ROOM_ENTRY',
-    direction: 'debit',
-    amount: room.entryFee,
-    balanceAfter: u?.coinBalance || 0,
-    description: `Entry fee for ${room.gameType.toUpperCase()} (${room.roomCode})`,
-    createdAt: new Date().toISOString(),
-  });
-  writeLS(LS_KEYS.TXS, txs);
+  if (!user.isGuest && room.entryFee > 0) {
+    const txs = readLS(LS_KEYS.TXS, []);
+    txs.unshift({
+      id: `tx_${Date.now()}`,
+      userId: user.id,
+      type: 'ROOM_ENTRY',
+      direction: 'debit',
+      amount: room.entryFee,
+      balanceAfter: u?.coinBalance || 0,
+      description: `Entry fee for ${room.gameType.toUpperCase()} (${room.roomCode})`,
+      createdAt: new Date().toISOString(),
+    });
+    writeLS(LS_KEYS.TXS, txs);
+  }
+  const rooms = readLS(LS_KEYS.ROOMS, []);
+  const roomIndex = rooms.findIndex((entry) => entry.id === room.id);
+  if (roomIndex === -1) throw new Error('Room not found');
+  rooms[roomIndex] = room;
   writeLS(LS_KEYS.ROOMS, rooms);
   return room;
 }
@@ -1286,10 +1386,14 @@ export function subscribeToRoom(roomId, callback) {
       if (snap.exists()) callback({ id: snap.id, ...snap.data() });
     });
   }
-  const rooms = readLS(LS_KEYS.ROOMS, []);
-  const found = rooms.find((r) => r.id === roomId);
-  if (found) callback(found);
-  return () => {};
+  const publishRoom = () => {
+    const rooms = readLS(LS_KEYS.ROOMS, []);
+    const found = rooms.find((r) => r.id === roomId);
+    if (found) callback(found);
+  };
+  publishRoom();
+  window.addEventListener('storage', publishRoom);
+  return () => window.removeEventListener('storage', publishRoom);
 }
 
 export async function settleMatchPayout({ room, userId, didWin, isDraw, summary, matchId: suppliedMatchId }) {

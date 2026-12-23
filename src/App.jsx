@@ -2,9 +2,13 @@ import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import ProtectedRoute from './components/common/ProtectedRoute';
+import GuestRoute from './components/common/GuestRoute';
 import AppLayout from './components/layout/AppLayout';
+import GuestLayout from './components/layout/GuestLayout';
 
 import LandingPage from './pages/LandingPage';
+import GuestEntryPage from './pages/GuestEntryPage';
+import GuestRoomsPage from './pages/GuestRoomsPage';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
@@ -23,6 +27,17 @@ export default function App() {
       <AuthProvider>
         <Routes>
           <Route path="/" element={<LandingPage />} />
+          <Route path="/guest" element={<GuestEntryPage />} />
+          <Route
+            element={
+              <GuestRoute>
+                <GuestLayout />
+              </GuestRoute>
+            }
+          >
+            <Route path="/guest/rooms" element={<GuestRoomsPage />} />
+            <Route path="/guest/rooms/:id" element={<GameRoomPage />} />
+          </Route>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />

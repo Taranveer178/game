@@ -11,6 +11,7 @@ export default function GameRoomPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { user, refreshUser, logout } = useAuth();
+  const roomsPath = user?.isGuest ? '/guest/rooms' : '/rooms';
   const [room, setRoom] = useState(null);
   const [payoutInfo, setPayoutInfo] = useState(null);
   const [matchKey, setMatchKey] = useState(0);
@@ -27,7 +28,7 @@ export default function GameRoomPage() {
 
   const handleMatchEnd = useCallback(
     async ({ didWin, isDraw, summary, matchId }) => {
-      if (!room || !user) return;
+      if (!room || !user || user.isGuest) return;
       const res = await store.settleMatchPayout({
         room,
         userId: user.id,
@@ -62,11 +63,11 @@ export default function GameRoomPage() {
 
   const requestLeave = () => {
     if (activeMatch) {
-      setLeaveDestination('/rooms');
+      setLeaveDestination(roomsPath);
       setLeaveError('');
       setConfirmLeave(true);
     } else {
-      navigate('/rooms');
+      navigate(roomsPath);
     }
   };
 
@@ -107,7 +108,7 @@ export default function GameRoomPage() {
     setLeaveError('');
     try {
       const outcome = await store.forfeitRoom(room.id, user.id);
-      if (outcome.didForfeit || outcome.gameState?.forfeitedUserId === user.id) {
+      if (!user.isGuest && (outcome.didForfeit || outcome.gameState?.forfeitedUserId === user.id)) {
         const winnerId = outcome.winnerId || outcome.gameState?.winnerId;
         const winner = outcome.room.players.find((player) => player.userId === winnerId);
         const summary = `${user.username} left the match; ${winner?.username || 'The other player'} wins by forfeit.`;
@@ -134,7 +135,8 @@ export default function GameRoomPage() {
 
   const copyInviteLink = async () => {
     try {
-      const inviteLink = `${window.location.origin}/rooms?code=${encodeURIComponent(room.roomCode)}`;
+      const roomPath = user?.isGuest ? '/guest/rooms' : '/rooms';
+      const inviteLink = `${window.location.origin}${roomPath}?code=${encodeURIComponent(room.roomCode)}`;
       await navigator.clipboard.writeText(inviteLink);
       setInviteMessage('Invite link copied. Share it so your friend can join this room.');
     } catch {
@@ -161,9 +163,11 @@ export default function GameRoomPage() {
             <h1 className="font-display font-bold text-xl">{room.name}</h1>
           </div>
           <div className="flex items-center gap-4 mt-2 text-xs text-slate-400">
-            <span className="text-amber-300 font-semibold flex items-center gap-1">
-              <Coins className="w-3.5 h-3.5" /> Entry: {room.entryFee}
-            </span>
+            {!user?.isGuest && (
+              <span className="text-amber-300 font-semibold flex items-center gap-1">
+                <Coins className="w-3.5 h-3.5" /> Entry: {room.entryFee}
+              </span>
+            )}
             <span className="flex items-center gap-1">
               <Users className="w-3.5 h-3.5" /> {room.players.length}/{room.maxPlayers}
             </span>
@@ -250,9 +254,10 @@ export default function GameRoomPage() {
             key={matchKey}
             room={room}
             currentUserId={user?.id}
+            isGuest={user?.isGuest}
             onMatchEnd={handleMatchEnd}
             onRematch={handleRematch}
-            onRematchDeclined={() => navigate('/rooms')}
+            onRematchDeclined={() => navigate(roomsPath)}
           />
         )}
         {room.gameType === 'snake' && (

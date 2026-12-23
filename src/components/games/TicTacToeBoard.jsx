@@ -25,7 +25,7 @@ function createMatchId(roomId) {
   return `${roomId}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
-export default function TicTacToeBoard({ room, currentUserId, onMatchEnd, onRematch, onRematchDeclined }) {
+export default function TicTacToeBoard({ room, currentUserId, isGuest = false, onMatchEnd, onRematch, onRematchDeclined }) {
   const [board, setBoard] = useState(Array(9).fill(null));
   const [turnSymbol, setTurnSymbol] = useState('X');
   const [result, setResult] = useState(null);
@@ -336,9 +336,9 @@ export default function TicTacToeBoard({ room, currentUserId, onMatchEnd, onRema
           <Trophy className="w-4 h-4 text-amber-700" />
           <span className="text-sm font-semibold">
             {result.isDraw
-              ? 'Draw! Entry coins refunded.'
+            ? (isGuest ? 'Draw!' : 'Draw! Entry coins refunded.')
               : result.winnerSymbol === mySymbol
-              ? 'Victory! You won the coin pot!'
+            ? (isGuest ? 'Victory!' : 'Victory! You won the coin pot!')
               : `${room.players[result.winnerSymbol === 'X' ? 0 : 1]?.username || p1.username} won${result.reason === 'forfeit' ? ' by forfeit!' : ' this round!'}`}
           </span>
         </div>

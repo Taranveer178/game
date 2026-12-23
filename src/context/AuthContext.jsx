@@ -29,6 +29,13 @@ export function AuthProvider({ children }) {
           return;
         }
 
+        if (fbUser.isAnonymous) {
+          setUser(store.getGuestUser(fbUser.uid));
+          setAuthError('');
+          setLoading(false);
+          return;
+        }
+
         unsubscribeProfile = onSnapshot(
           doc(db, 'users', fbUser.uid),
           (profileSnapshot) => {
@@ -89,6 +96,13 @@ export function AuthProvider({ children }) {
     return u;
   };
 
+  const startGuestSession = async (username) => {
+    const guest = await store.beginGuestSession(username);
+    setUser(guest);
+    setAuthError('');
+    return guest;
+  };
+
   const logout = async () => {
     await store.logoutUser();
     setUser(null);
@@ -109,6 +123,7 @@ export function AuthProvider({ children }) {
         register,
         instantTestPlay,
         googleLogin,
+        startGuestSession,
         logout,
         refreshUser,
         patchUser,

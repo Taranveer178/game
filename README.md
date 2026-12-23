@@ -17,7 +17,7 @@ Open `http://localhost:5173` and click **"Play as Player"** or **"Test as Admin"
 
 ## 2. Connect Firebase (For Live Auth & Cloud Firestore)
 1. Use the existing Firebase Web App configuration in `src/services/firebase.js`, or supply it through `.env` locally and Cloudflare's build environment.
-2. In Firebase Authentication, enable **Email/Password** and **Google** sign-in.
+2. In Firebase Authentication, enable **Email/Password**, **Google**, and **Anonymous** sign-in. Anonymous sign-in powers temporary guest sessions; guests do not receive a profile, wallet, or saved match history.
 3. Add `localhost` and your deployed hostname to Authentication's authorized domains for Google popup sign-in.
 4. Enable **Cloud Firestore** and upgrade to the Firebase Blaze plan for Cloud Functions deployment. Install the referral function dependencies with `npm install --prefix functions`.
 5. Publish the Firestore rules and referral function to the same Firebase project:
@@ -38,6 +38,8 @@ The existing project configuration enables **Firebase Live** by default; setting
 Only use Firebase's public Web App configuration in the frontend. Never put a service-account key or other private cloud keypair in client code or a `VITE_` variable.
 
 Live multiplayer rooms are shared through Firestore: the room browser updates as rooms open or fill, and players can join using a five-character room code without hyphens. Live matches are two-player; Tic Tac Toe, Ludo, and Snake game state is synchronized to the room. Open public-room listings hide AI-only and already-started rooms. The app does not seed Firestore with demo rooms.
+
+Guests can choose a display name, create free private rooms, and share the room code or invite link. Guests can join free rooms but cannot enter rooms with a coin fee. Their temporary player identity is held for the browser session only; shared room state is stored as needed for multiplayer, but guest profiles, wallets, and match history are not saved.
 
 Live Ludo and Tic Tac Toe turns have a 30-second timer. A missed turn passes to the next player; three consecutive missed turns forfeit the match. After a live Tic Tac Toe match, the second player must accept a rematch request before another round begins, or can leave the room. Leaving an active match through in-app navigation prompts the player to confirm a loss, then awards the win to the opponent. Ludo includes animated dice rolls, step-by-step token movement, and optional sound effects.
 

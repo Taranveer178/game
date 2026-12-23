@@ -145,6 +145,12 @@ export default function LoginPage() {
             Register (+1,000 Coins)
           </Link>
         </p>
+        <p className="text-center text-sm text-slate-400">
+          Just visiting?{' '}
+          <Link to="/guest" className="font-semibold text-emerald-700 hover:text-emerald-900">
+            Play as a guest
+          </Link>
+        </p>
       </div>
     </div>
   );
