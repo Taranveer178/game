@@ -4,6 +4,7 @@ import { Coins, Gift, Flame, Trophy, Zap, Copy, Check, Users, ArrowRight, Bot } 
 import { useAuth } from '../context/AuthContext';
 import * as store from '../services/platformStore';
 import GameThumbnail from '../components/common/GameThumbnail';
+import RoomEntryConfirmation from '../components/common/RoomEntryConfirmation';
 
 export default function DashboardPage() {
   const { user, refreshUser } = useAuth();
@@ -14,6 +15,8 @@ export default function DashboardPage() {
   const [leaderboard, setLeaderboard] = useState([]);
   const [copied, setCopied] = useState(false);
   const [toast, setToast] = useState('');
+  const [pendingEntry, setPendingEntry] = useState(null);
+  const [processingEntry, setProcessingEntry] = useState(false);
 
   const loadData = async () => {
     const [r, m, l] = await Promise.all([
@@ -57,11 +60,26 @@ export default function DashboardPage() {
     }
   };
 
+  const confirmEntry = async () => {
+    if (!pendingEntry) return;
+    setProcessingEntry(true);
+    await handleInstantPlay(pendingEntry.gameType);
+    setProcessingEntry(false);
+    setPendingEntry(null);
+  };
+
   const canClaimDaily =
     !user?.lastDailyRewardAt || Date.now() - new Date(user.lastDailyRewardAt).getTime() >= 24 * 60 * 60 * 1000;
 
   return (
     <div className="space-y-8">
+      <RoomEntryConfirmation
+        entry={pendingEntry}
+        balance={user?.coinBalance}
+        processing={processingEntry}
+        onCancel={() => setPendingEntry(null)}
+        onProceed={confirmEntry}
+      />
       {toast && (
         <div className="p-3.5 rounded-xl bg-violet-500/20 border border-violet-500/40 text-sm text-violet-100 flex justify-between">
           <span>{toast}</span>
@@ -142,7 +160,11 @@ export default function DashboardPage() {
                 </button>
               ) : (
                 <button
-                  onClick={() => handleInstantPlay(game.slug)}
+                  onClick={() => setPendingEntry({
+                    gameType: game.slug,
+                    gameName: `${game.name} (Classic vs AI)`,
+                    entryFee: 100,
+                  })}
                   className="btn-primary w-full text-xs py-2 flex items-center justify-center gap-1.5"
                 >
                   <Bot className="w-3.5 h-3.5" /> Play Now (100 Coins)

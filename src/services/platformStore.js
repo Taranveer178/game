@@ -511,6 +511,9 @@ export async function listPublicRooms(gameType = '') {
 }
 
 export async function createOrJoinRoom({ gameType, tier = 'Classic', entryFee = 100, maxPlayers = 2, isPrivate = false, name, user, vsBot = false }) {
+  if (!Number.isFinite(entryFee) || entryFee < 0) {
+    throw new Error('Room entry fee must be a non-negative number');
+  }
   if (user.coinBalance < entryFee) {
     throw new Error(`You need ${entryFee} coins to enter this room`);
   }
@@ -556,29 +559,28 @@ export async function createOrJoinRoom({ gameType, tier = 'Classic', entryFee = 
     createdAt: new Date().toISOString(),
   };
 
-  if (isFirebaseConfigured && !vsBot) {
-    // Deduct entry fee atomically
-    await runTransaction(db, async (tx) => {
+  if (isFirebaseConfigured) {
+    const balanceAfter = await runTransaction(db, async (tx) => {
       const uRef = doc(db, 'users', user.id);
       const uSnap = await tx.get(uRef);
       const bal = uSnap.data().coinBalance || 0;
       if (bal < entryFee) throw new Error('Insufficient virtual coins');
       tx.update(uRef, { coinBalance: bal - entryFee });
+      return bal - entryFee;
     });
-    const docRef = await addDoc(collection(db, 'rooms'), roomPayload);
     await addDoc(collection(db, 'transactions'), {
       userId: user.id,
       type: 'ROOM_ENTRY',
       direction: 'debit',
       amount: entryFee,
-      balanceAfter: user.coinBalance - entryFee,
+      balanceAfter,
       description: `Entry fee for ${gameType.toUpperCase()} (${roomCode})`,
       createdAt: new Date().toISOString(),
     });
+    const docRef = await addDoc(collection(db, 'rooms'), roomPayload);
     return { id: docRef.id, ...roomPayload };
   }
 
-  // Local test mode / vsBot deduction
   const users = readLS(LS_KEYS.USERS, []);
   const u = users.find((x) => x.id === user.id);
   if (u && entryFee > 0) {
@@ -605,21 +607,35 @@ export async function createOrJoinRoom({ gameType, tier = 'Classic', entryFee = 
   return room;
 }
 
-export async function joinExistingRoom(idOrCode, user) {
+export async function getRoomByIdOrCode(idOrCode) {
+  let room = null;
   if (isFirebaseConfigured) {
-    let targetDoc = null;
     const byId = await getDoc(doc(db, 'rooms', idOrCode));
     if (byId.exists()) {
-      targetDoc = { id: byId.id, ...byId.data() };
+      room = { id: byId.id, ...byId.data() };
     } else {
-      const q = query(collection(db, 'rooms'), where('roomCode', '==', idOrCode.toUpperCase()));
+      const q = query(collection(db, 'rooms'), where('roomCode', '==', idOrCode.trim().toUpperCase()));
       const snap = await getDocs(q);
       if (!snap.empty) {
         const d = snap.docs[0];
-        targetDoc = { id: d.id, ...d.data() };
+        room = { id: d.id, ...d.data() };
       }
     }
-    if (!targetDoc) throw new Error('Room not found');
+  } else {
+    const rooms = readLS(LS_KEYS.ROOMS, []);
+    room = rooms.find((r) => r.id === idOrCode || r.roomCode === idOrCode.trim().toUpperCase()) || null;
+  }
+
+  if (!room) throw new Error('Room not found');
+  if (!Number.isFinite(room.entryFee) || room.entryFee < 0) {
+    throw new Error('This room has an invalid entry fee');
+  }
+  return room;
+}
+
+export async function joinExistingRoom(idOrCode, user) {
+  if (isFirebaseConfigured) {
+    const targetDoc = await getRoomByIdOrCode(idOrCode);
     const alreadyIn = targetDoc.players.some((p) => p.userId === user.id);
     if (alreadyIn) return targetDoc;
     if (targetDoc.players.length >= targetDoc.maxPlayers) throw new Error('Room is full');
@@ -665,9 +681,7 @@ export async function joinExistingRoom(idOrCode, user) {
     return { id: refreshed.id, ...refreshed.data() };
   }
 
-  const rooms = readLS(LS_KEYS.ROOMS, []);
-  const room = rooms.find((r) => r.id === idOrCode || r.roomCode === idOrCode.toUpperCase());
-  if (!room) throw new Error('Room not found');
+  const room = await getRoomByIdOrCode(idOrCode);
   const alreadyIn = room.players.some((p) => p.userId === user.id);
   if (alreadyIn) return room;
   if (room.players.length >= room.maxPlayers) throw new Error('Room is full');

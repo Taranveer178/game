@@ -39,6 +39,8 @@ Only use Firebase's public Web App configuration in the frontend. Never put a se
 
 Players can share their referral link from their profile. A new account created with a valid code earns 500 coins, and the referrer receives 500 coins as well. Firebase Live Mode applies the reward through the deployed callable function; local test mode applies it in local storage.
 
+To grant an account admin access, sign in once, find its UID under Firebase Authentication → Users, then set `users/{UID}.role` to the string `admin` in Firestore. The deployed rules prevent users from assigning themselves the admin role.
+
 ---
 
 ## 3. Deploy to Cloudflare

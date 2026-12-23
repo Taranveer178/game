@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Plus, KeyRound, Coins, Users, Bot } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import * as store from '../services/platformStore';
+import RoomEntryConfirmation from '../components/common/RoomEntryConfirmation';
 
 export default function RoomsPage() {
   const { user, refreshUser } = useAuth();
@@ -11,6 +12,8 @@ export default function RoomsPage() {
   const [roomCodeInput, setRoomCodeInput] = useState('');
   const [showCreate, setShowCreate] = useState(false);
   const [error, setError] = useState('');
+  const [pendingEntry, setPendingEntry] = useState(null);
+  const [processingEntry, setProcessingEntry] = useState(false);
   const [form, setForm] = useState({
     gameType: 'tictactoe',
     name: '',
@@ -24,8 +27,7 @@ export default function RoomsPage() {
     store.listPublicRooms().then(setRooms);
   }, []);
 
-  const handleCreate = async (e) => {
-    e.preventDefault();
+  const createRoom = async () => {
     setError('');
     try {
       const room = await store.createOrJoinRoom({ ...form, user });
@@ -36,7 +38,17 @@ export default function RoomsPage() {
     }
   };
 
-  const handleJoin = async (idOrCode) => {
+  const requestCreate = (e) => {
+    e.preventDefault();
+    setError('');
+    setPendingEntry({
+      action: 'create',
+      gameName: `${form.gameType.toUpperCase()} room`,
+      entryFee: form.entryFee,
+    });
+  };
+
+  const joinRoom = async (idOrCode) => {
     setError('');
     try {
       const room = await store.joinExistingRoom(idOrCode, user);
@@ -47,8 +59,43 @@ export default function RoomsPage() {
     }
   };
 
+  const requestJoin = async (idOrCode) => {
+    setError('');
+    try {
+      const room = await store.getRoomByIdOrCode(idOrCode);
+      const alreadyJoined = room.players.some((player) => player.userId === user.id);
+      setPendingEntry({
+        action: 'join',
+        idOrCode,
+        gameName: room.name,
+        entryFee: alreadyJoined ? 0 : room.entryFee,
+      });
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const confirmEntry = async () => {
+    if (!pendingEntry) return;
+    setProcessingEntry(true);
+    if (pendingEntry.action === 'create') {
+      await createRoom();
+    } else {
+      await joinRoom(pendingEntry.idOrCode);
+    }
+    setProcessingEntry(false);
+    setPendingEntry(null);
+  };
+
   return (
     <div className="space-y-6">
+      <RoomEntryConfirmation
+        entry={pendingEntry}
+        balance={user?.coinBalance}
+        processing={processingEntry}
+        onCancel={() => setPendingEntry(null)}
+        onProceed={confirmEntry}
+      />
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-display font-bold text-2xl">Game Rooms</h1>
@@ -64,7 +111,7 @@ export default function RoomsPage() {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (roomCodeInput.trim()) handleJoin(roomCodeInput.trim());
+          if (roomCodeInput.trim()) requestJoin(roomCodeInput.trim());
         }}
         className="flex gap-2 max-w-md"
       >
@@ -82,7 +129,7 @@ export default function RoomsPage() {
       </form>
 
       {showCreate && (
-        <form onSubmit={handleCreate} className="glass-card p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <form onSubmit={requestCreate} className="glass-card p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <div>
             <label className="block text-xs text-slate-400 mb-1">Game</label>
             <select
@@ -156,7 +203,7 @@ export default function RoomsPage() {
                   <span className="text-amber-300 flex items-center gap-1"><Coins className="w-3.5 h-3.5" /> {r.entryFee}</span>
                   <span className="text-slate-300 flex items-center gap-1"><Users className="w-3.5 h-3.5" /> {r.players.length}/{r.maxPlayers}</span>
                 </div>
-                <button onClick={() => handleJoin(r.id)} className="btn-primary text-xs px-3 py-1.5">Enter</button>
+                <button onClick={() => requestJoin(r.id)} className="btn-primary text-xs px-3 py-1.5">Enter</button>
               </div>
             </div>
           ))

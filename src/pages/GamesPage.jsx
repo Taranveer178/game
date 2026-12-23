@@ -4,16 +4,18 @@ import { Users, Coins, Bot, Globe } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import * as store from '../services/platformStore';
 import GameThumbnail from '../components/common/GameThumbnail';
+import RoomEntryConfirmation from '../components/common/RoomEntryConfirmation';
 
 export default function GamesPage() {
   const { user, refreshUser, isFirebaseLive } = useAuth();
   const [selectedTier, setSelectedTier] = useState({});
   const [error, setError] = useState('');
+  const [pendingEntry, setPendingEntry] = useState(null);
+  const [processingEntry, setProcessingEntry] = useState(false);
   const navigate = useNavigate();
 
-  const startMatch = async (game, vsBot) => {
+  const startMatch = async (game, vsBot, tierName) => {
     setError('');
-    const tierName = selectedTier[game.slug] || 'Classic';
     const tierObj = game.tiers.find((t) => t.tier === tierName) || { tier: 'Classic', entryFee: 100, maxPlayers: game.maxPlayers };
     try {
       const room = await store.createOrJoinRoom({
@@ -31,8 +33,23 @@ export default function GamesPage() {
     }
   };
 
+  const confirmEntry = async () => {
+    if (!pendingEntry) return;
+    setProcessingEntry(true);
+    await startMatch(pendingEntry.game, pendingEntry.vsBot, pendingEntry.tier);
+    setProcessingEntry(false);
+    setPendingEntry(null);
+  };
+
   return (
     <div className="space-y-6">
+      <RoomEntryConfirmation
+        entry={pendingEntry}
+        balance={user?.coinBalance}
+        processing={processingEntry}
+        onCancel={() => setPendingEntry(null)}
+        onProceed={confirmEntry}
+      />
       <div>
         <h1 className="font-display font-bold text-2xl">Multiplayer Games</h1>
         <p className="text-sm text-slate-400">Pick a tier and launch an instant match vs AI Bots or host a live room.</p>
@@ -77,14 +94,34 @@ export default function GamesPage() {
                   </div>
                   <div className="flex gap-3">
                     <button
-                      onClick={() => startMatch(game, true)}
+                      onClick={() => {
+                        const tier = selectedTier[game.slug] || 'Classic';
+                        const tierInfo = game.tiers.find((item) => item.tier === tier);
+                        setPendingEntry({
+                          game,
+                          gameName: `${game.name} (${tier})`,
+                          entryFee: tierInfo?.entryFee ?? 100,
+                          tier,
+                          vsBot: true,
+                        });
+                      }}
                       className="btn-primary flex-1 text-xs flex items-center justify-center gap-1.5"
                     >
                       <Bot className="w-4 h-4" /> Play vs AI ({activeTier})
                     </button>
                     {isFirebaseLive && (
                       <button
-                        onClick={() => startMatch(game, false)}
+                        onClick={() => {
+                          const tier = selectedTier[game.slug] || 'Classic';
+                          const tierInfo = game.tiers.find((item) => item.tier === tier);
+                          setPendingEntry({
+                            game,
+                            gameName: `${game.name} (${tier})`,
+                            entryFee: tierInfo?.entryFee ?? 100,
+                            tier,
+                            vsBot: false,
+                          });
+                        }}
                         className="btn-secondary text-xs flex items-center gap-1.5"
                       >
                         <Globe className="w-4 h-4" /> Host Live
