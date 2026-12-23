@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="34" y1="0" x2="603" y2="366" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#071C2B"/>
+      <stop offset=".55" stop-color="#111434"/>
+      <stop offset="1" stop-color="#251243"/>
+    </linearGradient>
+    <linearGradient id="snake" x1="154" y1="235" x2="497" y2="104" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#16D9A6"/>
+      <stop offset=".48" stop-color="#10BFE7"/>
+      <stop offset="1" stop-color="#9772FF"/>
+    </linearGradient>
+    <pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse">
+      <path d="M36 0H0v36" stroke="#A8D9FF" stroke-opacity=".09"/>
+    </pattern>
+    <filter id="blur" x="20" y="8" width="600" height="370" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse">
+      <feGaussianBlur stdDeviation="23"/>
+    </filter>
+    <filter id="shadow" x="107" y="58" width="430" height="247" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse">
+      <feGaussianBlur stdDeviation="8"/>
+    </filter>
+  </defs>
+  <path fill="url(#bg)" d="M0 0h640v360H0z"/>
+  <circle cx="218" cy="170" r="138" fill="#08CBA3" fill-opacity=".21" filter="url(#blur)"/>
+  <circle cx="459" cy="174" r="131" fill="#8B5CF6" fill-opacity=".25" filter="url(#blur)"/>
+  <rect x="37" y="34" width="566" height="292" rx="27" fill="#070C1B" fill-opacity=".48" stroke="#8EEBFA" stroke-opacity=".19"/>
+  <rect x="38" y="35" width="564" height="290" rx="26" fill="url(#grid)"/>
+  <g fill="#FFE26E">
+    <circle cx="160" cy="111" r="7"/><circle cx="459" cy="246" r="6"/><circle cx="518" cy="106" r="4"/>
+  </g>
+  <g fill="#FF5D87" fill-opacity=".9">
+    <circle cx="244" cy="77" r="5"/><circle cx="390" cy="279" r="4"/>
+  </g>
+  <path d="M147 249h72v-58h83v-55h82V88h103" stroke="#18D5BC" stroke-opacity=".25" stroke-width="39" stroke-linecap="round" stroke-linejoin="round" filter="url(#shadow)"/>
+  <path d="M147 249h72v-58h83v-55h82V88h103" stroke="url(#snake)" stroke-width="27" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M147 249h72v-58h83v-55h82V88h103" stroke="#E8FFFF" stroke-opacity=".43" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="468" y="66" width="54" height="44" rx="19" transform="rotate(-90 468 66)" fill="#A987FF"/>
+  <circle cx="489" cy="78" r="3.5" fill="#11152D"/><circle cx="506" cy="78" r="3.5" fill="#11152D"/>
+  <path d="M517 90c-8 7-16 7-24 0" stroke="#11152D" stroke-width="3" stroke-linecap="round"/>
+  <path d="m102 90 6 13 14 2-10 9 2 14-12-7-12 7 2-14-10-9 14-2 6-13ZM544 201l4 9 10 1-7 7 2 10-9-5-9 5 2-10-7-7 10-1 4-9Z" fill="#F6FAFF" fill-opacity=".74"/>
+</svg>

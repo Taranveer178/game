@@ -122,7 +122,7 @@ export default function GameRoomPage() {
       }
       if (leaveDestination === '/__logout__') {
         await logout();
-        navigate('/login');
+        navigate('/');
       } else {
         navigate(leaveDestination);
       }
@@ -197,6 +197,7 @@ export default function GameRoomPage() {
                 <h2 id="leave-room-title" className="font-display text-xl font-bold">Leave this match?</h2>
                 <p className="mt-1 text-sm leading-relaxed text-slate-300">
                   If you leave now, you will be marked as a loss and the other player will automatically win.
+                  {leaveDestination === '/__logout__' && ' You will be signed out after leaving the match.'}
                 </p>
               </div>
             </div>
@@ -216,7 +217,9 @@ export default function GameRoomPage() {
                 disabled={leaving}
                 className="min-h-11 rounded-xl border-b-4 border-rose-800 bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:opacity-50"
               >
-                {leaving ? 'Leaving match…' : 'Forfeit & Leave'}
+                {leaving
+                  ? leaveDestination === '/__logout__' ? 'Forfeiting & signing out…' : 'Leaving match…'
+                  : leaveDestination === '/__logout__' ? 'Forfeit & Sign Out' : 'Forfeit & Leave'}
               </button>
             </div>
           </div>

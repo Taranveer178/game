@@ -17,7 +17,7 @@ export default function LoginPage() {
     setLoading(true);
     try {
       await login(email, password);
-      navigate('/');
+      navigate('/dashboard');
     } catch (err) {
       setError(err.message || 'Sign in failed');
     } finally {
@@ -30,7 +30,7 @@ export default function LoginPage() {
     setLoading(true);
     try {
       await instantTestPlay(asAdmin);
-      navigate('/');
+      navigate('/dashboard');
     } catch (err) {
       setError(err.message || 'Unable to start test play');
     } finally {
@@ -43,7 +43,7 @@ export default function LoginPage() {
     setLoading(true);
     try {
       await googleLogin();
-      navigate('/');
+      navigate('/dashboard');
     } catch (err) {
       setError(err.message || 'Google sign-in failed');
     } finally {

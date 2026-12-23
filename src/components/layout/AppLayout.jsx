@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   Home,
@@ -17,7 +17,7 @@ import { useAuth } from '../../context/AuthContext';
 import Avatar from '../common/Avatar';
 
 const NAV_ITEMS = [
-  { to: '/', label: 'Home', icon: Home, end: true },
+  { to: '/dashboard', label: 'Home', icon: Home, end: true },
   { to: '/games', label: 'Games', icon: Gamepad2 },
   { to: '/rooms', label: 'Rooms', icon: DoorOpen },
   { to: '/wallet', label: 'Wallet', icon: Wallet },
@@ -26,20 +26,67 @@ const NAV_ITEMS = [
 ];
 
 const MOBILE_NAV_ITEMS = NAV_ITEMS.filter((item) =>
-  ['/', '/games', '/rooms', '/wallet', '/profile'].includes(item.to)
+  ['/dashboard', '/games', '/rooms', '/wallet', '/profile'].includes(item.to)
 );
 
 export default function AppLayout() {
   const { user, isFirebaseLive, logout } = useAuth();
   const navigate = useNavigate();
+  const [confirmLogout, setConfirmLogout] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState('');
 
   const handleLogout = async () => {
-    await logout();
-    navigate('/login');
+    setLoggingOut(true);
+    setLogoutError('');
+    try {
+      await logout();
+      navigate('/');
+    } catch (error) {
+      setLogoutError(error.message || 'Unable to sign out. Please try again.');
+      setLoggingOut(false);
+    }
   };
 
   return (
     <div className="min-h-screen bg-[#fff9e9] text-slate-900 flex">
+      {confirmLogout && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/55 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="logout-confirm-title"
+            className="glass-card w-full max-w-sm space-y-5 border-2 border-rose-200 p-6"
+          >
+            <div>
+              <h2 id="logout-confirm-title" className="font-display text-xl font-bold">Sign out?</h2>
+              <p className="mt-2 text-sm text-slate-600">Are you sure you want to sign out of WePlay?</p>
+            </div>
+            {logoutError && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{logoutError}</p>}
+            <div className="flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmLogout(false);
+                  setLogoutError('');
+                }}
+                disabled={loggingOut}
+                className="btn-secondary text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleLogout}
+                disabled={loggingOut}
+                className="rounded-xl border-b-4 border-rose-800 bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+              >
+                {loggingOut ? 'Signing out...' : 'Sign Out'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-r border-amber-100 bg-white z-30">
         <div className="h-16 px-6 flex items-center gap-3 border-b border-amber-100">
           <div className="w-9 h-9 rounded-xl bg-rose-500 flex items-center justify-center">
@@ -96,7 +143,7 @@ export default function AppLayout() {
             </div>
           </div>
           <button
-            onClick={handleLogout}
+            onClick={() => setConfirmLogout(true)}
             data-room-exit="logout"
             className="w-full flex items-center justify-center gap-2 py-2 rounded-xl text-sm text-rose-700 hover:bg-rose-50 transition"
           >
@@ -109,7 +156,7 @@ export default function AppLayout() {
       <div className="flex-1 lg:pl-64 flex flex-col min-w-0">
         <header className="h-16 sticky top-0 z-20 border-b border-amber-100 bg-[#fff9e9]/95 px-3 sm:px-4 lg:px-8 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <NavLink to="/" className="lg:hidden flex items-center gap-2">
+            <NavLink to="/dashboard" className="lg:hidden flex items-center gap-2">
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-500">
                 <Gamepad2 className="h-5 w-5 text-white" />
               </span>
@@ -150,7 +197,7 @@ export default function AppLayout() {
               <Avatar src={user?.avatar} alt={user?.username} className="w-8 h-8 rounded-full border border-amber-200" />
             </NavLink>
             <button
-              onClick={handleLogout}
+              onClick={() => setConfirmLogout(true)}
               data-room-exit="logout"
               aria-label="Sign out"
               title="Sign out"

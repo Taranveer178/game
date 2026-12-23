@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="30" y1="8" x2="614" y2="357" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#422512"/>
+      <stop offset=".52" stop-color="#1D1D32"/>
+      <stop offset="1" stop-color="#361B35"/>
+    </linearGradient>
+    <linearGradient id="wood" x1="127" y1="42" x2="516" y2="317" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F7C77E"/>
+      <stop offset=".5" stop-color="#C47D43"/>
+      <stop offset="1" stop-color="#81482F"/>
+    </linearGradient>
+    <linearGradient id="board" x1="164" y1="64" x2="486" y2="294" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFF8E7"/>
+      <stop offset="1" stop-color="#E9DABF"/>
+    </linearGradient>
+    <filter id="glow" x="28" y="4" width="584" height="352" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse">
+      <feGaussianBlur stdDeviation="23"/>
+    </filter>
+  </defs>
+  <path fill="url(#bg)" d="M0 0h640v360H0z"/>
+  <circle cx="188" cy="152" r="132" fill="#F29C4B" fill-opacity=".22" filter="url(#glow)"/>
+  <circle cx="474" cy="198" r="115" fill="#B569FF" fill-opacity=".17" filter="url(#glow)"/>
+  <rect x="121" y="34" width="398" height="292" rx="31" fill="url(#wood)" stroke="#FFE3B4" stroke-opacity=".5" stroke-width="4"/>
+  <rect x="145" y="57" width="350" height="246" rx="18" fill="url(#board)"/>
+  <rect x="164" y="76" width="312" height="208" rx="13" stroke="#A7653D" stroke-width="3"/>
+  <circle cx="185" cy="96" r="13" fill="#41251D"/><circle cx="455" cy="96" r="13" fill="#41251D"/>
+  <circle cx="185" cy="264" r="13" fill="#41251D"/><circle cx="455" cy="264" r="13" fill="#41251D"/>
+  <path d="M202 113h96m44 0h96M202 247h96m44 0h96M202 113l30 30m176-30-30 30M202 247l30-30m176 30-30-30" stroke="#A7653D" stroke-linecap="round" stroke-width="3"/>
+  <circle cx="320" cy="180" r="40" fill="#E7C8A0" stroke="#A7653D" stroke-width="3"/>
+  <circle cx="320" cy="180" r="19" fill="#C74359"/>
+  <circle cx="294" cy="154" r="15" fill="#28243A" stroke="#FFF8E7" stroke-width="3"/>
+  <circle cx="346" cy="154" r="15" fill="#F3C54B" stroke="#FFF8E7" stroke-width="3"/>
+  <circle cx="294" cy="206" r="15" fill="#F3C54B" stroke="#FFF8E7" stroke-width="3"/>
+  <circle cx="346" cy="206" r="15" fill="#28243A" stroke="#FFF8E7" stroke-width="3"/>
+  <circle cx="249" cy="180" r="20" fill="#F6F4F3" stroke="#81543A" stroke-width="4"/>
+  <circle cx="249" cy="180" r="10" stroke="#C23C58" stroke-width="3"/>
+  <path d="m249 180 68-29" stroke="#F36D64" stroke-width="3" stroke-dasharray="6 7" stroke-linecap="round" opacity=".7"/>
+  <path d="m95 74 5 11 12 1-9 8 3 12-11-6-10 6 2-12-9-8 12-1 5-11Z" fill="#FFF2C4" fill-opacity=".9"/>
+  <circle cx="552" cy="274" r="4" fill="#fff" fill-opacity=".7"/>
+</svg>

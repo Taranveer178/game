@@ -21,7 +21,7 @@ export default function RegisterPage() {
     setLoading(true);
     try {
       await register({ username, email, password, referralCode });
-      navigate('/');
+      navigate('/dashboard');
     } catch (err) {
       setError(err.message || 'Registration failed');
     } finally {
@@ -34,7 +34,7 @@ export default function RegisterPage() {
     setLoading(true);
     try {
       await googleLogin(referralCode);
-      navigate('/');
+      navigate('/dashboard');
     } catch (err) {
       setError(err.message || 'Google sign-up failed');
     } finally {

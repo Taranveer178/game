@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Coins, Gift, Flame, Trophy, Zap, Copy, Check, Users, ArrowRight } from 'lucide-react';
+import { Coins, Gift, Trophy, Zap, Copy, Check, Users, ArrowRight, Target } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import * as store from '../services/platformStore';
 import GameThumbnail from '../components/common/GameThumbnail';
@@ -87,65 +87,87 @@ export default function DashboardPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-7 arcade-hero flex flex-col justify-between">
-          <div>
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full mb-3">
-              <Zap className="w-3.5 h-3.5" /> Hey, {user?.username}!
-            </span>
-            <h1 className="font-display font-extrabold text-2xl sm:text-3xl mb-2">
-              Ready, set, <span className="text-rose-600">play!</span>
-            </h1>
-            <p className="text-sm text-slate-700 max-w-lg">
-              Create a live room and invite a friend to play, or choose an AI match from the games page.
-            </p>
-          </div>
-          <div className="mt-6 flex flex-wrap gap-3">
-            <Link to="/games" className="btn-primary inline-flex items-center gap-2 text-sm">
-              Play Now <ArrowRight className="w-4 h-4" />
-            </Link>
-            <Link to="/rooms" className="btn-secondary text-sm">Browse Rooms</Link>
+      <section className="relative overflow-hidden rounded-[2rem] border border-amber-200 bg-white shadow-[0_7px_0_rgba(180,83,9,0.08)]">
+        <div className="absolute inset-y-0 right-0 hidden w-[44%] bg-amber-100 lg:block">
+          <div className="absolute -right-16 -top-20 h-64 w-64 rounded-full border-[28px] border-amber-200" />
+          <div className="absolute bottom-5 right-7 grid grid-cols-2 gap-3 rotate-[-3deg]">
+            {store.DEFAULT_GAMES.filter((game) => !game.isComingSoon).slice(0, 4).map((game, index) => (
+              <div key={game.slug} className={`${index % 2 ? 'mt-5' : ''} h-24 w-24 rotate-[3deg] overflow-hidden rounded-2xl border-4 border-white shadow-lg`}>
+                <GameThumbnail slug={game.slug} className="h-full w-full" />
+              </div>
+            ))}
           </div>
         </div>
 
-        <div className="lg:col-span-5 grid grid-cols-1 gap-4">
-          <div className="glass-card p-5 flex items-center justify-between">
-            <div>
-              <p className="text-xs text-slate-400">Virtual Coin Balance</p>
-              <p className="font-display font-bold text-3xl text-amber-300 mt-1">
-                {(user?.coinBalance ?? 0).toLocaleString()}
-              </p>
-              <p className="text-xs text-slate-400 mt-1">
-                Wins: {user?.stats?.wins ?? 0} / {user?.stats?.gamesPlayed ?? 0} games
-              </p>
-            </div>
-            <div className="w-12 h-12 rounded-2xl bg-yellow-100 border border-yellow-300 flex items-center justify-center">
-              <Coins className="w-6 h-6 text-amber-700" />
-            </div>
+        <div className="relative z-10 max-w-2xl px-5 py-7 sm:px-8 sm:py-9 lg:w-[58%] lg:px-10 lg:py-10">
+          <span className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800">
+            <Zap className="h-3.5 w-3.5" /> Hey, {user?.username}!
+          </span>
+          <p className="mb-2 text-xs font-bold uppercase tracking-[0.22em] text-rose-600">Welcome to WePlay</p>
+          <h1 className="max-w-xl font-display text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-5xl">
+            Your next game night <span className="text-rose-600">starts here.</span>
+          </h1>
+          <p className="mt-4 max-w-lg text-sm leading-relaxed text-slate-600 sm:text-base">
+            Challenge friends, play against AI, and turn every win into a legendary streak.
+          </p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <Link to="/games" className="btn-primary inline-flex items-center gap-2 px-5 text-sm">
+              Play Now <ArrowRight className="h-4 w-4" />
+            </Link>
+            <Link to="/rooms" className="btn-secondary inline-flex items-center gap-2 text-sm">
+              <Users className="h-4 w-4" /> Browse Rooms
+            </Link>
           </div>
+        </div>
+      </section>
 
-          <div className="glass-card p-5 flex items-center justify-between gap-4">
-            <div>
-              <div className="flex items-center gap-2">
-                <Gift className="w-4 h-4 text-emerald-700" />
-                <p className="text-sm font-semibold">Daily Login Reward</p>
-              </div>
-              <p className="text-xs text-slate-400 mt-1 flex items-center gap-1.5">
-                <Flame className="w-3.5 h-3.5 text-orange-400" /> Streak: {user?.dailyStreak || 0} day(s)
-              </p>
-            </div>
-            <button onClick={handleDaily} disabled={!canClaimDaily} className="btn-primary text-xs px-3.5 py-2">
-              {canClaimDaily ? 'Claim +100' : 'Claimed'}
-            </button>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="glass-card flex items-center justify-between p-4 sm:p-5">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Coin balance</p>
+            <p className="mt-1 font-display text-2xl font-extrabold text-amber-700">{(user?.coinBalance ?? 0).toLocaleString()}</p>
           </div>
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-yellow-300 bg-yellow-100">
+            <Coins className="h-6 w-6 text-amber-700" />
+          </div>
+        </div>
+        <div className="glass-card flex items-center justify-between p-4 sm:p-5">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Win rate</p>
+            <p className="mt-1 font-display text-2xl font-extrabold text-rose-600">
+              {user?.stats?.gamesPlayed ? Math.round(((user?.stats?.wins ?? 0) / user.stats.gamesPlayed) * 100) : 0}%
+            </p>
+          </div>
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-rose-200 bg-rose-50">
+            <Target className="h-6 w-6 text-rose-600" />
+          </div>
+        </div>
+        <div className="glass-card flex items-center justify-between p-4 sm:p-5">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Daily streak</p>
+            <p className="mt-1 font-display text-2xl font-extrabold text-emerald-700">{user?.dailyStreak || 0} days</p>
+          </div>
+          <button
+            onClick={handleDaily}
+            disabled={!canClaimDaily}
+            className="flex h-12 min-w-12 items-center justify-center rounded-2xl border-b-4 border-emerald-700 bg-emerald-500 px-3 text-white disabled:cursor-not-allowed disabled:opacity-50"
+            title={canClaimDaily ? 'Claim 100 coins' : 'Reward claimed'}
+          >
+            {canClaimDaily ? <Gift className="h-5 w-5" /> : <Check className="h-5 w-5" />}
+          </button>
         </div>
       </div>
 
       {/* Featured Games */}
       <section>
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="font-display font-bold text-xl">Featured Games</h2>
-          <Link to="/games" className="text-xs text-violet-400 font-semibold">View All →</Link>
+        <div className="mb-4 flex items-end justify-between">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-700">Choose a mode</p>
+            <h2 className="mt-1 font-display text-xl font-extrabold sm:text-2xl">Featured Games</h2>
+          </div>
+          <Link to="/games" className="inline-flex items-center gap-1 text-xs font-bold text-rose-700">
+            View all <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
         </div>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
           {store.DEFAULT_GAMES.map((game) => (
