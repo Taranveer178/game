@@ -139,7 +139,7 @@ export default function RoomsPage() {
             <select
               value={form.gameType}
               onChange={(e) => setForm({ ...form, gameType: e.target.value })}
-              className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-white/10 text-sm"
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm text-slate-900"
             >
               <option value="tictactoe">Tic Tac Toe</option>
               <option value="snake">Neon Snake Battle</option>
