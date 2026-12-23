@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Coins, Users, Trophy, DoorOpen } from 'lucide-react';
+import { Coins, Users, Trophy, DoorOpen, Copy } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import * as store from '../services/platformStore';
 import TicTacToeBoard from '../components/games/TicTacToeBoard';
@@ -14,6 +14,7 @@ export default function GameRoomPage() {
   const [room, setRoom] = useState(null);
   const [payoutInfo, setPayoutInfo] = useState(null);
   const [matchKey, setMatchKey] = useState(0);
+  const [inviteMessage, setInviteMessage] = useState('');
 
   useEffect(() => {
     const unsub = store.subscribeToRoom(id, setRoom);
@@ -41,6 +42,16 @@ export default function GameRoomPage() {
     setMatchKey((k) => k + 1);
   };
 
+  const copyInviteLink = async () => {
+    try {
+      const inviteLink = `${window.location.origin}/rooms?code=${encodeURIComponent(room.roomCode)}`;
+      await navigator.clipboard.writeText(inviteLink);
+      setInviteMessage('Invite link copied. Share it so your friend can join this room.');
+    } catch {
+      setInviteMessage('Could not copy the invite link. Share the room code instead.');
+    }
+  };
+
   if (!room) {
     return (
       <div className="glass-card p-10 text-center text-slate-400">
@@ -66,8 +77,14 @@ export default function GameRoomPage() {
             <span className="flex items-center gap-1">
               <Users className="w-3.5 h-3.5" /> {room.players.length}/{room.maxPlayers}
             </span>
-            <span className="font-mono text-cyan-400">Code: {room.roomCode}</span>
+            <div className="flex items-center gap-2">
+              <span className="font-mono text-cyan-400">Code: {room.roomCode}</span>
+              <button onClick={copyInviteLink} className="text-xs text-violet-300 hover:text-violet-200 flex items-center gap-1">
+                <Copy className="w-3.5 h-3.5" /> Invite
+              </button>
+            </div>
           </div>
+          {inviteMessage && <p role="status" className="text-xs text-cyan-300 mt-2">{inviteMessage}</p>}
         </div>
         <button onClick={() => navigate('/rooms')} className="btn-secondary text-xs flex items-center gap-1.5">
           <DoorOpen className="w-4 h-4" /> Exit Arena

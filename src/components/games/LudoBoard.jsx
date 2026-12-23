@@ -1,5 +1,7 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Dices, Star, Trophy } from 'lucide-react';
+import { isFirebaseConfigured } from '../../services/firebase';
+import * as store from '../../services/platformStore';
 
 const MAIN_TRACK_COORDS = [
   [6, 1], [6, 2], [6, 3], [6, 4], [6, 5],
@@ -50,28 +52,68 @@ function getMovable(tokens, dice) {
     .filter((v) => v !== null);
 }
 
+function createInitialState(room) {
+  const colors = room.players.length === 2 ? ['red', 'yellow'] : ['red', 'green', 'yellow', 'blue'];
+  return {
+    players: room.players.map((player, index) => ({
+      ...player,
+      color: colors[index % 4],
+      tokens: [-1, -1, -1, -1],
+      finishedCount: 0,
+    })),
+    turnIndex: 0,
+    phase: 'ROLL',
+    lastDice: null,
+    movable: [],
+    finished: false,
+    winnerId: null,
+    log: ['Match started! Roll the dice to begin.'],
+    revision: 0,
+  };
+}
+
 export default function LudoBoard({ room, currentUserId, onMatchEnd }) {
-  const [state, setState] = useState(() => {
-    const colors = room.players.length === 2 ? ['red', 'yellow'] : ['red', 'green', 'yellow', 'blue'];
-    return {
-      players: room.players.map((p, i) => ({
-        ...p,
-        color: colors[i % 4],
-        tokens: [-1, -1, -1, -1],
-        finishedCount: 0,
-      })),
-      turnIndex: 0,
-      phase: 'ROLL',
-      lastDice: null,
-      movable: [],
-      finished: false,
-      winnerId: null,
-      log: ['Match started! Roll the dice to begin.'],
-    };
-  });
+  const isLiveMatch = isFirebaseConfigured && !room.vsBot;
+  const [state, setState] = useState(() => createInitialState(room));
+  const [actionError, setActionError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const actionLock = useRef(false);
+  const reportedResult = useRef(false);
 
   const currentPlayer = state.players[state.turnIndex];
-  const isMyTurn = !state.finished && currentPlayer?.userId === currentUserId;
+  const waitingForPlayers = isLiveMatch && room.players.length < room.minPlayers;
+  const isMyTurn = !state.finished && !waitingForPlayers && currentPlayer?.userId === currentUserId;
+
+  useEffect(() => {
+    if (!isLiveMatch) return;
+    setState(room.gameState || createInitialState(room));
+  }, [isLiveMatch, room.gameState, room.id, room.players.length]);
+
+  const commitState = useCallback(async (prev, next) => {
+    if (!isLiveMatch) {
+      setState(next);
+      return;
+    }
+    if (actionLock.current) return;
+
+    actionLock.current = true;
+    setActionError('');
+    setSubmitting(true);
+    try {
+      const saved = await store.saveLudoGameState(
+        room.id,
+        currentUserId,
+        prev.revision || 0,
+        next
+      );
+      setState(saved);
+    } catch (error) {
+      setActionError(error.message || 'Unable to update the game');
+    } finally {
+      actionLock.current = false;
+      setSubmitting(false);
+    }
+  }, [currentUserId, isLiveMatch, room.id]);
 
   const applyMove = useCallback(
     (tokenIdx, prev) => {
@@ -109,11 +151,13 @@ export default function LudoBoard({ room, currentUserId, onMatchEnd }) {
         next.winnerId = pl.userId;
         next.phase = 'FINISHED';
         next.movable = [];
-        onMatchEnd({
-          didWin: pl.userId === currentUserId,
-          isDraw: false,
-          summary: `${pl.username} won Ludo Arena!`,
-        });
+        if (!isLiveMatch) {
+          onMatchEnd({
+            didWin: pl.userId === currentUserId,
+            isDraw: false,
+            summary: `${pl.username} won Ludo Arena!`,
+          });
+        }
         return next;
       }
 
@@ -123,30 +167,48 @@ export default function LudoBoard({ room, currentUserId, onMatchEnd }) {
       next.movable = [];
       return next;
     },
-    [currentUserId, onMatchEnd]
+    [currentUserId, isLiveMatch, onMatchEnd]
   );
 
-  const handleRoll = useCallback(() => {
-    setState((prev) => {
-      if (prev.finished || prev.phase !== 'ROLL') return prev;
-      const next = structuredClone(prev);
-      const pl = next.players[next.turnIndex];
-      const dice = Math.floor(Math.random() * 6) + 1;
-      next.lastDice = dice;
-      const movable = getMovable(pl.tokens, dice);
-      if (movable.length === 0) {
-        next.log = [`${pl.username} rolled ${dice} (no moves).`, ...next.log].slice(0, 10);
-        next.turnIndex = (next.turnIndex + 1) % next.players.length;
-        next.phase = 'ROLL';
-        next.movable = [];
-      } else {
-        next.log = [`${pl.username} rolled ${dice}.`, ...next.log].slice(0, 10);
-        next.phase = 'MOVE';
-        next.movable = movable;
-      }
-      return next;
+  const handleRoll = useCallback(async () => {
+    if (state.finished || state.phase !== 'ROLL' || submitting || !state.players.length) return;
+    const next = structuredClone(state);
+    const player = next.players[next.turnIndex];
+    const dice = Math.floor(Math.random() * 6) + 1;
+    next.lastDice = dice;
+    const movable = getMovable(player.tokens, dice);
+    if (movable.length === 0) {
+      next.log = [`${player.username} rolled ${dice} (no moves).`, ...next.log].slice(0, 10);
+      next.turnIndex = (next.turnIndex + 1) % next.players.length;
+      next.phase = 'ROLL';
+      next.movable = [];
+    } else {
+      next.log = [`${player.username} rolled ${dice}.`, ...next.log].slice(0, 10);
+      next.phase = 'MOVE';
+      next.movable = movable;
+    }
+    await commitState(state, next);
+  }, [commitState, state, submitting]);
+
+  const handleMove = async (tokenIndex) => {
+    if (!isMyTurn || state.phase !== 'MOVE' || submitting) return;
+    await commitState(state, applyMove(tokenIndex, state));
+  };
+
+  useEffect(() => {
+    if (!state.finished) {
+      reportedResult.current = false;
+      return;
+    }
+    if (!isLiveMatch || reportedResult.current) return;
+    reportedResult.current = true;
+    const winner = state.players.find((player) => player.userId === state.winnerId);
+    onMatchEnd({
+      didWin: state.winnerId === currentUserId,
+      isDraw: false,
+      summary: `${winner?.username || 'A player'} won Ludo Arena!`,
     });
-  }, []);
+  }, [currentUserId, isLiveMatch, onMatchEnd, state.finished, state.players, state.winnerId]);
 
   // Bot turn automation
   useEffect(() => {
@@ -218,8 +280,8 @@ export default function LudoBoard({ room, currentUserId, onMatchEnd }) {
                   {cellTokens.map(({ player, tokenIdx, isMovable }) => (
                     <button
                       key={`${player.userId}-${tokenIdx}`}
-                      disabled={!isMovable}
-                      onClick={() => isMovable && setState((prev) => applyMove(tokenIdx, prev))}
+                      disabled={!isMovable || submitting}
+                      onClick={() => isMovable && handleMove(tokenIdx)}
                       className={`w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full ${COLOR_STYLES[player.color].bg} border border-white/80 transition-transform ${
                         isMovable ? 'ring-2 ring-white scale-125 animate-pulse cursor-pointer' : 'cursor-default'
                       }`}
@@ -237,7 +299,7 @@ export default function LudoBoard({ room, currentUserId, onMatchEnd }) {
           <div className="flex items-center justify-between">
             <span className="text-xs uppercase text-slate-400 font-semibold">Turn & Dice</span>
             <span className={`text-xs font-bold ${COLOR_STYLES[currentPlayer?.color]?.text}`}>
-              {currentPlayer?.username}&apos;s Turn
+              {waitingForPlayers ? 'Waiting for player' : `${currentPlayer?.username}'s Turn`}
             </span>
           </div>
           <div className="flex items-center gap-4">
@@ -246,7 +308,7 @@ export default function LudoBoard({ room, currentUserId, onMatchEnd }) {
             </div>
             <button
               onClick={handleRoll}
-              disabled={!isMyTurn || state.phase !== 'ROLL'}
+              disabled={!isMyTurn || state.phase !== 'ROLL' || submitting}
               className="btn-primary flex-1 flex items-center justify-center gap-2 py-3.5"
             >
               <Dices className="w-5 h-5" />
@@ -256,6 +318,7 @@ export default function LudoBoard({ room, currentUserId, onMatchEnd }) {
           {isMyTurn && state.phase === 'MOVE' && (
             <p className="text-xs text-emerald-400">Click a pulsing token on the board to move {state.lastDice}.</p>
           )}
+          {actionError && <p role="alert" className="text-xs text-rose-300">{actionError}</p>}
         </div>
 
         <div className="glass-card p-4 space-y-2">

@@ -37,6 +37,8 @@ The existing project configuration enables **Firebase Live** by default; setting
 
 Only use Firebase's public Web App configuration in the frontend. Never put a service-account key or other private cloud keypair in client code or a `VITE_` variable.
 
+Live multiplayer rooms are shared through Firestore: the room browser updates as rooms open or fill, and players can join by room code. Live matches are two-player; Tic Tac Toe, Ludo, and Snake game state is synchronized to the room. Open public-room listings hide AI-only and already-started rooms. The app does not seed Firestore with demo rooms.
+
 Players can share their referral link from their profile. A new account created with a valid code earns 500 coins, and the referrer receives 500 coins as well. Firebase Live Mode applies the reward through the deployed callable function; local test mode applies it in local storage.
 
 To grant an account admin access, sign in once, find its UID under Firebase Authentication → Users, then set `users/{UID}.role` to the string `admin` in Firestore. The deployed rules prevent users from assigning themselves the admin role.

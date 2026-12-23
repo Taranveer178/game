@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Coins, Gift, Flame, Trophy, Zap, Copy, Check, Users, ArrowRight, Bot } from 'lucide-react';
+import { Coins, Gift, Flame, Trophy, Zap, Copy, Check, Users, ArrowRight } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import * as store from '../services/platformStore';
 import GameThumbnail from '../components/common/GameThumbnail';
@@ -43,7 +43,7 @@ export default function DashboardPage() {
     }
   };
 
-  const handleInstantPlay = async (gameType) => {
+  const handleCreateLiveRoom = async (gameType) => {
     try {
       const room = await store.createOrJoinRoom({
         gameType,
@@ -51,7 +51,7 @@ export default function DashboardPage() {
         entryFee: 100,
         maxPlayers: gameType === 'tictactoe' ? 2 : 4,
         user,
-        vsBot: true,
+        vsBot: false,
       });
       await refreshUser();
       navigate(`/rooms/${room.id}`);
@@ -63,7 +63,7 @@ export default function DashboardPage() {
   const confirmEntry = async () => {
     if (!pendingEntry) return;
     setProcessingEntry(true);
-    await handleInstantPlay(pendingEntry.gameType);
+    await handleCreateLiveRoom(pendingEntry.gameType);
     setProcessingEntry(false);
     setPendingEntry(null);
   };
@@ -98,7 +98,7 @@ export default function DashboardPage() {
               Play, Compete & Win Virtual Coins
             </h1>
             <p className="text-sm text-slate-400 max-w-lg">
-              Launch an instant match against AI Bots to test your skills, or create a live Firebase room with friends.
+              Create a live room and invite a friend to play, or choose an AI match from the games page.
             </p>
           </div>
           <div className="mt-6 flex flex-wrap gap-3">
@@ -148,26 +148,26 @@ export default function DashboardPage() {
           <h2 className="font-display font-bold text-xl">Featured Games</h2>
           <Link to="/games" className="text-xs text-violet-400 font-semibold">View All →</Link>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
           {store.DEFAULT_GAMES.map((game) => (
-            <div key={game.slug} className="glass-card p-4 flex flex-col group">
-              <GameThumbnail slug={game.slug} className="h-32 mb-4" />
-              <h3 className="font-display font-bold text-base mb-1">{game.name}</h3>
-              <p className="text-xs text-slate-400 flex-1 mb-4">{game.tagline}</p>
+            <div key={game.slug} className="glass-card flex flex-col rounded-2xl p-3 group sm:p-4">
+              <GameThumbnail slug={game.slug} className="mb-3 h-28 sm:mb-4 sm:h-32" />
+              <h3 className="mb-1 font-display text-sm font-bold leading-tight sm:text-base">{game.name}</h3>
+              <p className="mb-3 flex-1 text-[10px] text-slate-400 sm:mb-4 sm:text-xs">{game.tagline}</p>
               {game.isComingSoon ? (
-                <button disabled className="btn-secondary w-full text-xs opacity-60 cursor-not-allowed">
-                  Future Expansion
+                <button disabled className="btn-secondary w-full px-2 py-2 text-[10px] opacity-60 cursor-not-allowed sm:text-xs">
+                Coming Soon
                 </button>
               ) : (
                 <button
                   onClick={() => setPendingEntry({
                     gameType: game.slug,
-                    gameName: `${game.name} (Classic vs AI)`,
+                    gameName: `${game.name} (Classic live room)`,
                     entryFee: 100,
                   })}
-                  className="btn-primary w-full text-xs py-2 flex items-center justify-center gap-1.5"
+                  className="btn-primary flex min-h-10 w-full items-center justify-center gap-1 px-2 py-2 text-[10px] sm:gap-1.5 sm:text-xs"
                 >
-                  <Bot className="w-3.5 h-3.5" /> Play Now (100 Coins)
+                  <Users className="h-3.5 w-3.5 shrink-0" /> Create Room
                 </button>
               )}
             </div>

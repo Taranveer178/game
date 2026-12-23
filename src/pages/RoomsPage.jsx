@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Plus, KeyRound, Coins, Users, Bot } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import * as store from '../services/platformStore';
@@ -8,8 +8,9 @@ import RoomEntryConfirmation from '../components/common/RoomEntryConfirmation';
 export default function RoomsPage() {
   const { user, refreshUser } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [rooms, setRooms] = useState([]);
-  const [roomCodeInput, setRoomCodeInput] = useState('');
+  const [roomCodeInput, setRoomCodeInput] = useState(() => searchParams.get('code')?.toUpperCase() || '');
   const [showCreate, setShowCreate] = useState(false);
   const [error, setError] = useState('');
   const [pendingEntry, setPendingEntry] = useState(null);
@@ -20,11 +21,14 @@ export default function RoomsPage() {
     entryFee: 100,
     maxPlayers: 2,
     isPrivate: false,
-    vsBot: true,
+    vsBot: false,
   });
 
   useEffect(() => {
-    store.listPublicRooms().then(setRooms);
+    return store.subscribeToPublicRooms(
+      setRooms,
+      (subscriptionError) => setError(subscriptionError.message || 'Unable to load public rooms')
+    );
   }, []);
 
   const createRoom = async () => {
@@ -99,7 +103,7 @@ export default function RoomsPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-display font-bold text-2xl">Game Rooms</h1>
-          <p className="text-sm text-slate-400">Create a room with AI Bots for instant testing or join by room code.</p>
+          <p className="text-sm text-slate-400">Create a live room and share its code, or join an open room below.</p>
         </div>
         <button onClick={() => setShowCreate(!showCreate)} className="btn-primary flex items-center gap-2 text-sm">
           <Plus className="w-4 h-4" /> Create Room
@@ -184,7 +188,7 @@ export default function RoomsPage() {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {rooms.length === 0 ? (
           <div className="col-span-full glass-card p-10 text-center text-slate-400 text-sm">
-            No active rooms yet. Click &ldquo;Create Room&rdquo; to start playing!
+            No open live rooms right now. Create a room and share its code to invite players.
           </div>
         ) : (
           rooms.map((r) => (

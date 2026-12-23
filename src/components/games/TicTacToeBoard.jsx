@@ -1,6 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { RotateCcw, Trophy } from 'lucide-react';
 import Avatar from '../common/Avatar';
+import { isFirebaseConfigured } from '../../services/firebase';
+import * as store from '../../services/platformStore';
 
 const WIN_LINES = [
   [0, 1, 2], [3, 4, 5], [6, 7, 8],
@@ -23,16 +25,49 @@ export default function TicTacToeBoard({ room, currentUserId, onMatchEnd, onRema
   const [board, setBoard] = useState(Array(9).fill(null));
   const [turnSymbol, setTurnSymbol] = useState('X');
   const [result, setResult] = useState(null);
+  const [moveError, setMoveError] = useState('');
+  const reportedResult = useRef(false);
 
   const p0 = room.players[0];
-  const p1 = room.players[1] || { userId: 'bot_1', username: 'CyberBot', avatar: '', isBot: true };
+  const isLiveMultiplayer = isFirebaseConfigured && !room.vsBot;
+  const p1 = room.players[1] || {
+    userId: 'bot_1',
+    username: isLiveMultiplayer ? 'Waiting for player…' : 'CyberBot',
+    avatar: '',
+    isBot: !isLiveMultiplayer,
+  };
   const mySymbol = p0?.userId === currentUserId ? 'X' : 'O';
+  const waitingForPlayer = isLiveMultiplayer && room.players.length < room.minPlayers;
 
   useEffect(() => {
     setBoard(Array(9).fill(null));
     setTurnSymbol('X');
     setResult(null);
+    setMoveError('');
+    reportedResult.current = false;
   }, [room.id]);
+
+  useEffect(() => {
+    if (!isLiveMultiplayer || !room.gameState) return;
+    setBoard(room.gameState.board);
+    setTurnSymbol(room.gameState.turnSymbol);
+    setResult(room.gameState.result);
+  }, [isLiveMultiplayer, room.gameState]);
+
+  useEffect(() => {
+    if (!result) {
+      reportedResult.current = false;
+      return;
+    }
+    if (!isLiveMultiplayer || reportedResult.current) return;
+    reportedResult.current = true;
+    const winner = room.players[result.winnerSymbol === 'X' ? 0 : 1];
+    onMatchEnd({
+      didWin: result.winnerSymbol === mySymbol,
+      isDraw: result.isDraw,
+      summary: result.isDraw ? 'Tic Tac Toe Draw' : `${winner?.username || 'A player'} won Tic Tac Toe!`,
+    });
+  }, [isLiveMultiplayer, mySymbol, onMatchEnd, result, room.players]);
 
   // Bot move when playing vsBot
   useEffect(() => {
@@ -74,8 +109,18 @@ export default function TicTacToeBoard({ room, currentUserId, onMatchEnd, onRema
     return () => clearTimeout(timer);
   }, [board, turnSymbol, result, p1.isBot, mySymbol, onMatchEnd]);
 
-  const handleMove = (idx) => {
-    if (result || board[idx] !== null || turnSymbol !== mySymbol) return;
+  const handleMove = async (idx) => {
+    if (result || waitingForPlayer || board[idx] !== null || turnSymbol !== mySymbol) return;
+    setMoveError('');
+    if (isLiveMultiplayer) {
+      try {
+        await store.playTicTacToeMove(room.id, currentUserId, idx);
+      } catch (error) {
+        setMoveError(error.message || 'Unable to submit your move');
+      }
+      return;
+    }
+
     const next = [...board];
     next[idx] = mySymbol;
     setBoard(next);
@@ -90,6 +135,18 @@ export default function TicTacToeBoard({ room, currentUserId, onMatchEnd, onRema
     } else {
       setTurnSymbol(mySymbol === 'X' ? 'O' : 'X');
     }
+  };
+
+  const handleRematch = async () => {
+    if (isLiveMultiplayer) {
+      try {
+        await store.resetTicTacToeGame(room.id, currentUserId);
+      } catch (error) {
+        setMoveError(error.message || 'Unable to start a rematch');
+        return;
+      }
+    }
+    onRematch();
   };
 
   return (
@@ -131,9 +188,17 @@ export default function TicTacToeBoard({ room, currentUserId, onMatchEnd, onRema
         </div>
       ) : (
         <p className={`text-sm font-semibold ${turnSymbol === mySymbol ? 'text-emerald-400' : 'text-slate-400'}`}>
-          {turnSymbol === mySymbol ? `Your Turn (${mySymbol})` : `${p1.username} is thinking...`}
+          {waitingForPlayer
+            ? 'Waiting for another player to join…'
+            : turnSymbol === mySymbol
+              ? `Your Turn (${mySymbol})`
+              : isLiveMultiplayer
+                ? `${turnSymbol === 'X' ? p0?.username : p1.username}'s turn`
+                : `${p1.username} is thinking...`}
         </p>
       )}
+
+      {moveError && <p role="alert" className="text-sm text-rose-300">{moveError}</p>}
 
       <div className="grid grid-cols-3 gap-3 p-4 rounded-2xl bg-white/[0.03] border border-white/10">
         {board.map((cell, idx) => {
@@ -141,7 +206,7 @@ export default function TicTacToeBoard({ room, currentUserId, onMatchEnd, onRema
           return (
             <button
               key={idx}
-              disabled={Boolean(result) || cell !== null || turnSymbol !== mySymbol}
+              disabled={Boolean(result) || waitingForPlayer || cell !== null || turnSymbol !== mySymbol}
               onClick={() => handleMove(idx)}
               className={`w-24 h-24 sm:w-28 sm:h-28 rounded-2xl flex items-center justify-center text-4xl sm:text-5xl font-display font-bold transition-all ${
                 isWin
@@ -157,7 +222,7 @@ export default function TicTacToeBoard({ room, currentUserId, onMatchEnd, onRema
       </div>
 
       {result && (
-        <button onClick={onRematch} className="btn-primary flex items-center gap-2 text-sm">
+        <button onClick={handleRematch} className="btn-primary flex items-center gap-2 text-sm">
           <RotateCcw className="w-4 h-4" /> Play Again
         </button>
       )}

@@ -27,6 +27,10 @@ const NAV_ITEMS = [
   { to: '/profile', label: 'Profile', icon: UserIcon },
 ];
 
+const MOBILE_NAV_ITEMS = NAV_ITEMS.filter((item) =>
+  ['/', '/games', '/rooms', '/wallet', '/profile'].includes(item.to)
+);
+
 export default function AppLayout() {
   const { user, isFirebaseLive, logout } = useAuth();
   const navigate = useNavigate();
@@ -152,24 +156,29 @@ export default function AppLayout() {
       )}
 
       <div className="flex-1 lg:pl-64 flex flex-col min-w-0">
-        <header className="h-16 sticky top-0 z-20 border-b border-white/10 bg-[#070913]/80 backdrop-blur-xl px-4 lg:px-8 flex items-center justify-between">
+        <header className="h-16 sticky top-0 z-20 border-b border-white/10 bg-[#070913]/80 backdrop-blur-xl px-3 sm:px-4 lg:px-8 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <button
               onClick={() => setMobileOpen(true)}
+              aria-label="Open navigation menu"
               className="lg:hidden p-2 rounded-xl bg-white/[0.05] border border-white/10"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <div className="flex items-center gap-2 text-xs font-medium px-3 py-1 rounded-full bg-white/[0.04] border border-white/10">
+            <div
+              aria-label={isFirebaseLive ? 'Firebase Live' : 'Instant Test Mode (AI Bots)'}
+              title={isFirebaseLive ? 'Firebase Live' : 'Instant Test Mode (AI Bots)'}
+              className="flex items-center gap-2 text-xs font-medium px-2.5 sm:px-3 py-1 rounded-full bg-white/[0.04] border border-white/10"
+            >
               {isFirebaseLive ? (
                 <>
                   <Cloud className="w-3.5 h-3.5 text-emerald-400" />
-                  <span className="text-emerald-300">Firebase Live</span>
+                  <span className="text-emerald-300 hidden sm:inline">Firebase Live</span>
                 </>
               ) : (
                 <>
                   <Cpu className="w-3.5 h-3.5 text-cyan-400" />
-                  <span className="text-cyan-300">Instant Test Mode (AI Bots)</span>
+                  <span className="text-cyan-300 hidden sm:inline">Instant Test Mode (AI Bots)</span>
                 </>
               )}
             </div>
@@ -178,24 +187,50 @@ export default function AppLayout() {
           <div className="flex items-center gap-3">
             <NavLink
               to="/wallet"
-              className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500/20 to-yellow-500/10 border border-amber-500/30 hover:border-amber-400/60 transition"
+              aria-label={`Wallet balance: ${(user?.coinBalance ?? 0).toLocaleString()} coins`}
+              className="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500/20 to-yellow-500/10 border border-amber-500/30 hover:border-amber-400/60 transition"
             >
               <Coins className="w-4 h-4 text-amber-400" />
-              <span className="font-bold text-amber-300 text-sm">
+              <span className="font-bold text-amber-300 text-xs sm:text-sm">
                 {(user?.coinBalance ?? 0).toLocaleString()}
               </span>
               <span className="text-[11px] text-amber-200/70 hidden sm:inline">Coins</span>
             </NavLink>
-            <NavLink to="/profile" className="lg:hidden">
+            <NavLink to="/profile" aria-label="Open profile" className="hidden sm:flex lg:hidden">
               <Avatar src={user?.avatar} alt={user?.username} className="w-8 h-8 rounded-full border border-white/20" />
             </NavLink>
           </div>
         </header>
 
-        <main className="flex-1 p-4 lg:p-8 max-w-7xl w-full mx-auto">
+        <main className="flex-1 min-w-0 p-3 pb-28 sm:p-5 sm:pb-28 lg:p-8 lg:pb-8 max-w-7xl w-full mx-auto">
           <Outlet />
         </main>
       </div>
+
+      <nav
+        aria-label="Primary navigation"
+        className="mobile-bottom-nav fixed inset-x-3 z-40 lg:hidden rounded-[1.6rem] border border-white/10 bg-[#0d1225]/95 p-1.5 shadow-2xl shadow-black/40 backdrop-blur-xl"
+      >
+        <div className="flex items-stretch justify-around gap-1">
+          {MOBILE_NAV_ITEMS.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.end}
+              className={({ isActive }) =>
+                `flex min-w-0 min-h-14 flex-1 flex-col items-center justify-center gap-1 rounded-2xl px-1 text-[10px] font-semibold transition-all active:scale-95 ${
+                  isActive
+                    ? 'bg-gradient-to-br from-violet-500/25 to-cyan-500/15 text-white shadow-neon'
+                    : 'text-slate-400 hover:bg-white/[0.05] hover:text-slate-100'
+                }`
+              }
+            >
+              <item.icon className="h-5 w-5" strokeWidth={2.2} />
+              <span className="truncate">{item.label}</span>
+            </NavLink>
+          ))}
+        </div>
+      </nav>
     </div>
   );
 }

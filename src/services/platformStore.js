@@ -502,12 +502,50 @@ export async function listPublicRooms(gameType = '') {
     const snap = await getDocs(q);
     return snap.docs
       .map((d) => ({ id: d.id, ...d.data() }))
-      .filter((r) => ['waiting', 'playing'].includes(r.status) && (!gameType || r.gameType === gameType));
+      .filter((r) => isJoinableRoom(r, gameType));
   }
   const rooms = readLS(LS_KEYS.ROOMS, []);
-  return rooms.filter(
-    (r) => !r.isPrivate && ['waiting', 'playing'].includes(r.status) && (!gameType || r.gameType === gameType)
+  return rooms.filter((room) => isJoinableRoom(room, gameType));
+}
+
+function isJoinableRoom(room, gameType = '') {
+  return (
+    !room.isPrivate &&
+    !room.vsBot &&
+    room.status === 'waiting' &&
+    Array.isArray(room.players) &&
+    room.players.length < room.maxPlayers &&
+    (!gameType || room.gameType === gameType)
   );
+}
+
+export function subscribeToPublicRooms(onRooms, onError) {
+  if (isFirebaseConfigured) {
+    const q = query(collection(db, 'rooms'), where('isPrivate', '==', false));
+    return onSnapshot(
+      q,
+      (snapshot) => {
+        onRooms(
+          snapshot.docs
+            .map((d) => ({ id: d.id, ...d.data() }))
+            .filter((room) => isJoinableRoom(room))
+        );
+      },
+      onError
+    );
+  }
+
+  const publishRooms = () => {
+    try {
+      const rooms = readLS(LS_KEYS.ROOMS, []);
+      onRooms(rooms.filter((room) => isJoinableRoom(room)));
+    } catch (error) {
+      onError?.(error);
+    }
+  };
+  publishRooms();
+  window.addEventListener('storage', publishRooms);
+  return () => window.removeEventListener('storage', publishRooms);
 }
 
 export async function createOrJoinRoom({ gameType, tier = 'Classic', entryFee = 100, maxPlayers = 2, isPrivate = false, name, user, vsBot = false }) {
@@ -551,7 +589,7 @@ export async function createOrJoinRoom({ gameType, tier = 'Classic', entryFee = 
     tier,
     entryFee,
     minPlayers: 2,
-    maxPlayers: gameType === 'tictactoe' ? 2 : maxPlayers,
+    maxPlayers: gameType === 'tictactoe' || (isFirebaseConfigured && !vsBot) ? 2 : maxPlayers,
     isPrivate,
     vsBot,
     status: vsBot ? 'playing' : 'waiting',
@@ -638,6 +676,7 @@ export async function joinExistingRoom(idOrCode, user) {
     const targetDoc = await getRoomByIdOrCode(idOrCode);
     const alreadyIn = targetDoc.players.some((p) => p.userId === user.id);
     if (alreadyIn) return targetDoc;
+    if (targetDoc.status !== 'waiting') throw new Error('This room has already started');
     if (targetDoc.players.length >= targetDoc.maxPlayers) throw new Error('Room is full');
     if (user.coinBalance < targetDoc.entryFee) throw new Error(`Need ${targetDoc.entryFee} coins to join`);
 
@@ -684,6 +723,7 @@ export async function joinExistingRoom(idOrCode, user) {
   const room = await getRoomByIdOrCode(idOrCode);
   const alreadyIn = room.players.some((p) => p.userId === user.id);
   if (alreadyIn) return room;
+  if (room.status !== 'waiting') throw new Error('This room has already started');
   if (room.players.length >= room.maxPlayers) throw new Error('Room is full');
   if (user.coinBalance < room.entryFee) throw new Error(`Need ${room.entryFee} coins to join`);
 
@@ -717,6 +757,149 @@ export async function joinExistingRoom(idOrCode, user) {
   writeLS(LS_KEYS.TXS, txs);
   writeLS(LS_KEYS.ROOMS, rooms);
   return room;
+}
+
+export async function playTicTacToeMove(roomId, userId, cellIndex) {
+  const winLines = [
+    [0, 1, 2], [3, 4, 5], [6, 7, 8],
+    [0, 3, 6], [1, 4, 7], [2, 5, 8],
+    [0, 4, 8], [2, 4, 6],
+  ];
+
+  return runTransaction(db, async (transaction) => {
+    const roomRef = doc(db, 'rooms', roomId);
+    const snapshot = await transaction.get(roomRef);
+    if (!snapshot.exists()) throw new Error('Room not found');
+    const room = snapshot.data();
+    if (room.gameType !== 'tictactoe' || room.vsBot) throw new Error('This is not a live Tic Tac Toe room');
+    if (!room.players.some((player) => player.userId === userId)) throw new Error('You are not in this room');
+    if (room.players.length < room.minPlayers) throw new Error('Waiting for another player to join');
+
+    const state = room.gameState || {
+      board: Array(9).fill(null),
+      turnSymbol: 'X',
+      result: null,
+      revision: 0,
+    };
+    if (state.result) throw new Error('This match has already ended');
+    const currentPlayerIndex = state.turnSymbol === 'X' ? 0 : 1;
+    if (room.players[currentPlayerIndex]?.userId !== userId) throw new Error('Wait for your turn');
+    if (!Number.isInteger(cellIndex) || cellIndex < 0 || cellIndex > 8 || state.board[cellIndex] !== null) {
+      throw new Error('That square is not available');
+    }
+
+    const board = [...state.board];
+    board[cellIndex] = state.turnSymbol;
+    let result = null;
+    for (const line of winLines) {
+      const [a, b, c] = line;
+      if (board[a] && board[a] === board[b] && board[a] === board[c]) {
+        result = { winnerSymbol: board[a], line, isDraw: false };
+        break;
+      }
+    }
+    if (!result && board.every(Boolean)) result = { winnerSymbol: null, line: null, isDraw: true };
+
+    const nextState = {
+      board,
+      turnSymbol: result ? state.turnSymbol : state.turnSymbol === 'X' ? 'O' : 'X',
+      result,
+      revision: (state.revision || 0) + 1,
+    };
+    transaction.update(roomRef, { gameState: nextState });
+    return nextState;
+  });
+}
+
+export async function resetTicTacToeGame(roomId, userId) {
+  return runTransaction(db, async (transaction) => {
+    const roomRef = doc(db, 'rooms', roomId);
+    const snapshot = await transaction.get(roomRef);
+    if (!snapshot.exists()) throw new Error('Room not found');
+    const room = snapshot.data();
+    if (room.gameType !== 'tictactoe' || room.vsBot) throw new Error('This is not a live Tic Tac Toe room');
+    if (!room.players.some((player) => player.userId === userId)) throw new Error('You are not in this room');
+    if (!room.gameState?.result) return room.gameState || null;
+
+    const nextState = {
+      board: Array(9).fill(null),
+      turnSymbol: 'X',
+      result: null,
+      revision: (room.gameState.revision || 0) + 1,
+    };
+    transaction.update(roomRef, { gameState: nextState });
+    return nextState;
+  });
+}
+
+export async function saveLudoGameState(roomId, userId, expectedRevision, nextState) {
+  return runTransaction(db, async (transaction) => {
+    const roomRef = doc(db, 'rooms', roomId);
+    const snapshot = await transaction.get(roomRef);
+    if (!snapshot.exists()) throw new Error('Room not found');
+    const room = snapshot.data();
+    if (room.gameType !== 'ludo' || room.vsBot) throw new Error('This is not a live Ludo room');
+
+    const currentState = room.gameState || { turnIndex: 0, revision: 0 };
+    if ((currentState.revision || 0) !== expectedRevision) throw new Error('The board changed. Please try your move again.');
+    if (room.players[currentState.turnIndex]?.userId !== userId) throw new Error('Wait for your turn');
+    if (room.players.length < room.minPlayers) throw new Error('Waiting for another player to join');
+
+    const savedState = { ...nextState, revision: expectedRevision + 1 };
+    transaction.update(roomRef, { gameState: savedState });
+    return savedState;
+  });
+}
+
+export async function initializeSnakeGame(roomId, hostUserId, initialState) {
+  return runTransaction(db, async (transaction) => {
+    const roomRef = doc(db, 'rooms', roomId);
+    const snapshot = await transaction.get(roomRef);
+    if (!snapshot.exists()) throw new Error('Room not found');
+    const room = snapshot.data();
+    if (room.gameType !== 'snake' || room.vsBot) throw new Error('This is not a live Snake room');
+    if (room.players[0]?.userId !== hostUserId) throw new Error('Only the room creator can start this match');
+    if (room.players.length < room.minPlayers) throw new Error('Waiting for another player to join');
+    if (room.gameState) return room.gameState;
+
+    transaction.update(roomRef, { gameState: initialState, snakeInputs: {} });
+    return initialState;
+  });
+}
+
+export async function setSnakeDirection(roomId, userId, direction) {
+  const validDirections = ['UP', 'DOWN', 'LEFT', 'RIGHT'];
+  if (!validDirections.includes(direction)) throw new Error('Invalid snake direction');
+
+  return runTransaction(db, async (transaction) => {
+    const roomRef = doc(db, 'rooms', roomId);
+    const snapshot = await transaction.get(roomRef);
+    if (!snapshot.exists()) throw new Error('Room not found');
+    const room = snapshot.data();
+    if (room.gameType !== 'snake' || room.vsBot) throw new Error('This is not a live Snake room');
+    if (!room.players.some((player) => player.userId === userId)) throw new Error('You are not in this room');
+    if (room.gameState?.finished) throw new Error('This match has already ended');
+
+    transaction.update(roomRef, {
+      snakeInputs: { ...(room.snakeInputs || {}), [userId]: direction },
+    });
+  });
+}
+
+export async function publishSnakeGameState(roomId, hostUserId, expectedRevision, nextState) {
+  return runTransaction(db, async (transaction) => {
+    const roomRef = doc(db, 'rooms', roomId);
+    const snapshot = await transaction.get(roomRef);
+    if (!snapshot.exists()) throw new Error('Room not found');
+    const room = snapshot.data();
+    if (room.players[0]?.userId !== hostUserId) throw new Error('Only the room creator can update this match');
+    const currentRevision = room.gameState?.revision || 0;
+    if (currentRevision !== expectedRevision) throw new Error('The game state changed; reconnect to the room');
+
+    const savedState = { ...nextState, revision: currentRevision + 1 };
+    transaction.update(roomRef, { gameState: savedState });
+    return savedState;
+  });
 }
 
 export function subscribeToRoom(roomId, callback) {
