@@ -105,7 +105,7 @@ function expireLocalTurn(state) {
     next.forfeitedUserId = player.userId;
     next.phase = 'FINISHED';
     next.turnExpiresAt = null;
-    next.log = [`${player.username} forfeited after three missed turns.`, ...next.log].slice(0, 10);
+    next.log = [`${player.username} missed too many turns and is out of the game.`, ...next.log].slice(0, 10);
   } else {
     next.turnIndex = (next.turnIndex + 1) % next.players.length;
     next.turnExpiresAt = Date.now() + store.TURN_DURATION_SECONDS * 1000;
@@ -198,7 +198,7 @@ export default function LudoBoard({ room, currentUserId, onMatchEnd }) {
         onMatchEnd({
           didWin: next.winnerId === currentUserId,
           isDraw: false,
-          summary: `${winner?.username || 'A player'} won Ludo Arena by forfeit!`,
+          summary: `${winner?.username || 'A player'} won Ludo Arena!`,
           matchId: next.matchId,
         });
       }
@@ -386,9 +386,7 @@ export default function LudoBoard({ room, currentUserId, onMatchEnd }) {
     onMatchEnd({
       didWin: state.winnerId === currentUserId,
       isDraw: false,
-      summary: state.forfeitedUserId
-        ? `${winner?.username || 'A player'} won Ludo Arena by forfeit!`
-        : `${winner?.username || 'A player'} won Ludo Arena!`,
+      summary: `${winner?.username || 'A player'} won Ludo Arena!`,
       matchId: state.matchId,
     });
   }, [currentUserId, isLiveMatch, onMatchEnd, state.finished, state.players, state.winnerId]);
@@ -532,7 +530,7 @@ export default function LudoBoard({ room, currentUserId, onMatchEnd }) {
               </div>
               <span className="text-xs text-slate-300">
                 {p.forfeited
-                  ? 'Forfeited'
+                  ? 'Out of the game'
                   : (state.timeoutCounts?.[p.userId] || 0) > 0
                     ? `${p.finishedCount}/4 · ${state.timeoutCounts[p.userId]}/3 missed`
                     : `${p.finishedCount}/4 Home`}

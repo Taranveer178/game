@@ -113,7 +113,7 @@ export default function TicTacToeBoard({ room, currentUserId, isGuest = false, o
         onMatchEnd({
           didWin: winnerSymbol === mySymbol,
           isDraw: false,
-          summary: `${winnerSymbol === 'X' ? p0?.username : p1.username} won Tic Tac Toe by forfeit!`,
+          summary: `${winnerSymbol === 'X' ? p0?.username : p1.username} won Tic Tac Toe!`,
           matchId: localMatchId,
         });
         return;
@@ -153,7 +153,7 @@ export default function TicTacToeBoard({ room, currentUserId, isGuest = false, o
       isDraw: result.isDraw,
       summary: result.isDraw
         ? 'Tic Tac Toe Draw'
-        : `${winner?.username || 'A player'} won Tic Tac Toe${result.reason === 'forfeit' ? ' by forfeit!' : '!'}`,
+        : `${winner?.username || 'A player'} won Tic Tac Toe!`,
       matchId: room.gameState?.matchId || localMatchId,
     });
   }, [isLiveMultiplayer, localMatchId, mySymbol, onMatchEnd, result, room.gameState?.matchId, room.players]);
@@ -239,7 +239,7 @@ export default function TicTacToeBoard({ room, currentUserId, isGuest = false, o
       try {
         await store.requestTicTacToeRematch(room.id, currentUserId);
       } catch (error) {
-        setMoveError(error.message || 'Unable to start a rematch');
+        setMoveError(error.message || 'Unable to start another game.');
       } finally {
         setRematchLoading(false);
       }
@@ -256,7 +256,7 @@ export default function TicTacToeBoard({ room, currentUserId, isGuest = false, o
       if (decision === 'accept') onRematch();
       else onRematchDeclined();
     } catch (error) {
-      setMoveError(error.message || 'Unable to respond to the rematch');
+      setMoveError(error.message || 'Unable to answer the play-again request.');
       setRematchLoading(false);
     }
   };
@@ -320,7 +320,7 @@ export default function TicTacToeBoard({ room, currentUserId, isGuest = false, o
             />
             <div>
               <p className="text-sm font-semibold">{p?.username}</p>
-              <p className={`text-xs font-bold ${color}`}>{p?.forfeited ? 'Forfeited' : `Symbol: ${sym}`}</p>
+              <p className={`text-xs font-bold ${color}`}>{p?.forfeited ? 'Out of the game' : `Symbol: ${sym}`}</p>
               {!p?.forfeited && (room.gameState?.timeoutCounts?.[p?.userId] || localTimeoutCounts[p?.userId] || 0) > 0 && (
                 <p className="text-[10px] text-amber-300">
                   {room.gameState?.timeoutCounts?.[p?.userId] || localTimeoutCounts[p?.userId]}/3 missed turns
@@ -339,7 +339,7 @@ export default function TicTacToeBoard({ room, currentUserId, isGuest = false, o
             ? (isGuest ? 'Draw!' : 'Draw! Entry coins refunded.')
               : result.winnerSymbol === mySymbol
             ? (isGuest ? 'Victory!' : 'Victory! You won the coin pot!')
-              : `${room.players[result.winnerSymbol === 'X' ? 0 : 1]?.username || p1.username} won${result.reason === 'forfeit' ? ' by forfeit!' : ' this round!'}`}
+              : `${room.players[result.winnerSymbol === 'X' ? 0 : 1]?.username || p1.username} won this round!`}
           </span>
         </div>
       ) : (
@@ -361,7 +361,7 @@ export default function TicTacToeBoard({ room, currentUserId, isGuest = false, o
         </div>
       )}
       {!result && !waitingForPlayer && (
-        <p className="text-[10px] text-slate-500">30 seconds per turn · 3 missed turns means a forfeit</p>
+        <p className="text-[10px] text-slate-500">Each turn is 30 seconds. Missing 3 turns ends the game.</p>
       )}
 
       {moveError && <p role="alert" className="text-sm text-rose-700">{moveError}</p>}

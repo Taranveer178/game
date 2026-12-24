@@ -306,9 +306,7 @@ export default function SnakeArena({ room, currentUserId, onMatchEnd }) {
     onMatchEnd({
       didWin: winner?.userId === currentUserId,
       isDraw: false,
-      summary: room.gameState.forfeitedUserId
-        ? `${winner?.username || 'A player'} won Neon Snake Battle by forfeit!`
-        : `${winner?.username || 'A player'} won Neon Snake Battle (${winner?.score || 0} pts)`,
+      summary: `${winner?.username || 'A player'} won Neon Snake Battle (${winner?.score || 0} points)`,
       matchId: room.gameState.matchId,
     });
   }, [currentUserId, isLiveMatch, onMatchEnd, room.gameState]);

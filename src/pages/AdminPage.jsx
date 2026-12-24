@@ -62,7 +62,7 @@ export default function AdminPage() {
           required
           value={coinForm.userId}
           onChange={(e) => setCoinForm({ ...coinForm, userId: e.target.value })}
-          className="px-3 py-2 rounded-xl bg-slate-900 border border-white/10 text-sm"
+          className="!bg-white !text-slate-900 px-3 py-2 rounded-xl border border-slate-300 text-sm"
         >
           <option value="">Select user...</option>
           {data.users.map((u) => (
@@ -72,7 +72,7 @@ export default function AdminPage() {
         <select
           value={coinForm.action}
           onChange={(e) => setCoinForm({ ...coinForm, action: e.target.value })}
-          className="px-3 py-2 rounded-xl bg-slate-900 border border-white/10 text-sm"
+          className="!bg-white !text-slate-900 px-3 py-2 rounded-xl border border-slate-300 text-sm"
         >
           <option value="credit">Credit (+)</option>
           <option value="debit">Debit (-)</option>
@@ -82,14 +82,14 @@ export default function AdminPage() {
           min={1}
           value={coinForm.amount}
           onChange={(e) => setCoinForm({ ...coinForm, amount: Number(e.target.value) })}
-          className="px-3 py-2 rounded-xl bg-white/[0.05] border border-white/10 text-sm"
+          className="!bg-white !text-slate-900 px-3 py-2 rounded-xl border border-slate-300 text-sm"
         />
         <input
           type="text"
           value={coinForm.reason}
           onChange={(e) => setCoinForm({ ...coinForm, reason: e.target.value })}
           placeholder="Reason"
-          className="px-3 py-2 rounded-xl bg-white/[0.05] border border-white/10 text-sm"
+          className="!bg-white !text-slate-900 px-3 py-2 rounded-xl border border-slate-300 text-sm placeholder:!text-slate-500"
         />
         <button type="submit" className="btn-primary text-xs py-2.5">Apply</button>
       </form>

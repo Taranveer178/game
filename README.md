@@ -41,7 +41,7 @@ Live multiplayer rooms are shared through Firestore: the room browser updates as
 
 Guests can choose a display name, create free private rooms, and share the room code or invite link. Guests can join free rooms but cannot enter rooms with a coin fee. Their temporary player identity is held for the browser session only; shared room state is stored as needed for multiplayer, but guest profiles, wallets, and match history are not saved.
 
-Live Ludo and Tic Tac Toe turns have a 30-second timer. A missed turn passes to the next player; three consecutive missed turns forfeit the match. After a live Tic Tac Toe match, the second player must accept a rematch request before another round begins, or can leave the room. Leaving an active match through in-app navigation prompts the player to confirm a loss, then awards the win to the opponent. Ludo includes animated dice rolls, step-by-step token movement, and optional sound effects.
+Live Ludo and Tic Tac Toe turns have a 30-second timer. A missed turn passes to the next player; missing three turns in a row ends the game and gives the other player the win. After a live Tic Tac Toe match, the second player can accept a request to play again or leave the room. Leaving an active game through in-app navigation asks the player to confirm; if they leave, they lose and the other player wins. Ludo includes animated dice rolls, step-by-step token movement, and optional sound effects.
 
 Players can share their referral link from their profile. A new account created with a valid code earns 500 coins, and the referrer receives 500 coins as well. Firebase Live Mode applies the reward through the deployed callable function; local test mode applies it in local storage.
 

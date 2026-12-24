@@ -4,8 +4,11 @@ import {
   signInWithPopup,
   signInAnonymously,
   deleteUser,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
   sendPasswordResetEmail,
   signOut,
+  updatePassword,
 } from 'firebase/auth';
 import {
   collection,
@@ -128,7 +131,7 @@ export const DEFAULT_GAMES = [
     slug: 'tictactoe',
     name: 'Tic Tac Toe Pro',
     tagline: '1v1 Instant Tactical Duel',
-    description: 'Fast-paced 2-player tactical duels with instant rematch and automatic draw refunds.',
+    description: 'Fast-paced 2-player tactical duels with quick replays and automatic coin refunds after a draw.',
     minPlayers: 2,
     maxPlayers: 2,
     isEnabled: true,
@@ -479,6 +482,34 @@ export async function updateUserProfile(uid, { username, avatar }) {
     return users[idx];
   }
   throw new Error('User not found');
+}
+
+export async function changeUserPassword(currentPassword, newPassword) {
+  if (newPassword.length < 6) {
+    throw new Error('New password must be at least 6 characters');
+  }
+
+  if (isFirebaseConfigured) {
+    const currentUser = auth.currentUser;
+    if (!currentUser?.email) throw new Error('No signed-in email account was found');
+    if (!currentUser.providerData.some((provider) => provider.providerId === 'password')) {
+      throw new Error('This account does not use an email password. Change its password with your sign-in provider.');
+    }
+
+    const credential = EmailAuthProvider.credential(currentUser.email, currentPassword);
+    await reauthenticateWithCredential(currentUser, credential);
+    await updatePassword(currentUser, newPassword);
+    return;
+  }
+
+  ensureLocalSeed();
+  const uid = localStorage.getItem(LS_KEYS.CURRENT_UID);
+  const users = readLS(LS_KEYS.USERS, []);
+  const user = users.find((entry) => entry.id === uid);
+  if (!user) throw new Error('User not found');
+  if (user.password !== currentPassword) throw new Error('Current password is incorrect');
+  user.password = newPassword;
+  writeLS(LS_KEYS.USERS, users);
 }
 
 // --- WALLET & DAILY REWARD ---
@@ -1028,15 +1059,15 @@ export async function requestTicTacToeRematch(roomId, userId) {
     if (room.gameType !== 'tictactoe' || room.vsBot) throw new Error('This is not a live Tic Tac Toe room');
     if (!room.players.some((player) => player.userId === userId)) throw new Error('You are not in this room');
     if (room.status === 'finished') throw new Error('This room is closed');
-    if (!room.gameState?.result) throw new Error('The match must finish before requesting a rematch');
+    if (!room.gameState?.result) throw new Error('Finish the game before asking to play again.');
     if (room.players.some((player) => player.forfeited)) {
-      throw new Error('A match ended by forfeit cannot be rematched in this room');
+      throw new Error('A new game cannot start because a player left or missed too many turns.');
     }
 
     const request = room.rematchRequest;
     if (request?.status === 'pending') {
       if (request.requestedBy === userId) return request;
-      throw new Error('The other player has already requested a rematch');
+      throw new Error('The other player already asked to play again.');
     }
 
     const nextRequest = {
@@ -1064,9 +1095,9 @@ export async function respondToTicTacToeRematch(roomId, userId, decision) {
 
     const request = room.rematchRequest;
     if (request?.status !== 'pending' || request.requestedBy === userId) {
-      throw new Error('There is no rematch request waiting for you');
+      throw new Error('There is no request to play again waiting for you.');
     }
-    if (!room.gameState?.result) throw new Error('The match must finish before starting a rematch');
+    if (!room.gameState?.result) throw new Error('Finish this game before starting another.');
 
     if (decision === 'leave') {
       transaction.update(roomRef, {
@@ -1192,7 +1223,7 @@ export async function expireLudoTurn(roomId, expectedRevision) {
       nextState.forfeitedUserId = currentPlayer.userId;
       nextState.phase = 'FINISHED';
       nextState.turnExpiresAt = null;
-      nextState.log = [`${currentPlayer.username} forfeited after three missed turns.`, ...nextState.log].slice(0, 10);
+      nextState.log = [`${currentPlayer.username} missed too many turns and is out of the game.`, ...nextState.log].slice(0, 10);
       transaction.update(roomRef, {
         gameState: nextState,
         status: 'finished',
@@ -1234,7 +1265,7 @@ function createForfeitState(room, userId, winnerId) {
       turnExpiresAt: null,
       timeoutCounts: state.timeoutCounts || {},
       matchId: state.matchId || room.id,
-      log: [`${room.players.find((player) => player.userId === userId)?.username || 'A player'} left the room and forfeited.`, ...(state.log || [])].slice(0, 10),
+      log: [`${room.players.find((player) => player.userId === userId)?.username || 'A player'} left the game.`, ...(state.log || [])].slice(0, 10),
       revision: (state.revision || 0) + 1,
     };
   }

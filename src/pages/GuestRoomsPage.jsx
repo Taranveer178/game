@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowRight, KeyRound, Plus, Users } from 'lucide-react';
+import { ArrowRight, Bot, KeyRound, Plus, Users } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import * as store from '../services/platformStore';
 
@@ -11,6 +11,7 @@ export default function GuestRoomsPage() {
   const [rooms, setRooms] = useState([]);
   const [roomCode, setRoomCode] = useState(() => searchParams.get('code')?.toUpperCase() || '');
   const [gameType, setGameType] = useState('tictactoe');
+  const [playStyle, setPlayStyle] = useState('friends');
   const [roomName, setRoomName] = useState('');
   const [error, setError] = useState('');
   const [working, setWorking] = useState(false);
@@ -35,6 +36,7 @@ export default function GuestRoomsPage() {
         isPrivate: true,
         name: roomName.trim() || undefined,
         user,
+        vsBot: playStyle === 'ai',
       });
       navigate(`/guest/rooms/${room.id}`);
     } catch (createError) {
@@ -62,7 +64,7 @@ export default function GuestRoomsPage() {
       <section>
         <p className="text-xs font-bold uppercase tracking-[0.2em] text-emerald-700">Guest play · no coins</p>
         <h1 className="mt-1 font-display text-2xl font-extrabold sm:text-3xl">Play with friends</h1>
-        <p className="mt-2 text-sm text-slate-600">Create a free private room and share its code, or join a friend’s room.</p>
+        <p className="mt-2 text-sm text-slate-600">Create a free room with friends, join by code, or play against AI.</p>
       </section>
 
       {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
@@ -71,7 +73,28 @@ export default function GuestRoomsPage() {
         <form onSubmit={createRoom} className="glass-card space-y-4 p-5 sm:p-6">
           <div className="flex items-center gap-2">
             <Plus className="h-5 w-5 text-rose-600" />
-            <h2 className="font-display text-lg font-bold">Create a room</h2>
+            <h2 className="font-display text-lg font-bold">Start a game</h2>
+          </div>
+          <div>
+            <span className="mb-1.5 block text-xs font-semibold text-slate-600">Choose how to play</span>
+            <div className="grid grid-cols-2 gap-2" role="group" aria-label="Choose how to play">
+              <button
+                type="button"
+                aria-pressed={playStyle === 'friends'}
+                onClick={() => setPlayStyle('friends')}
+                className={playStyle === 'friends' ? 'btn-primary text-sm' : 'btn-secondary text-sm'}
+              >
+                With friends
+              </button>
+              <button
+                type="button"
+                aria-pressed={playStyle === 'ai'}
+                onClick={() => setPlayStyle('ai')}
+                className={playStyle === 'ai' ? 'btn-primary inline-flex items-center justify-center gap-2 text-sm' : 'btn-secondary inline-flex items-center justify-center gap-2 text-sm'}
+              >
+                <Bot className="h-4 w-4" /> Against AI
+              </button>
+            </div>
           </div>
           <div>
             <label htmlFor="guest-game" className="mb-1.5 block text-xs font-semibold text-slate-600">Game</label>
@@ -98,9 +121,13 @@ export default function GuestRoomsPage() {
             />
           </div>
           <button type="submit" disabled={working} className="btn-primary inline-flex items-center gap-2">
-            {working ? 'Creating...' : 'Create free room'} <ArrowRight className="h-4 w-4" />
+            {working ? 'Starting...' : playStyle === 'ai' ? 'Play against AI' : 'Create free room'} <ArrowRight className="h-4 w-4" />
           </button>
-          <p className="text-xs text-slate-500">The room code is all your friends need to join. No entry fee.</p>
+          <p className="text-xs text-slate-500">
+            {playStyle === 'ai'
+              ? 'Start immediately with AI opponents. No entry fee.'
+              : 'The room code is all your friends need to join. No entry fee.'}
+          </p>
         </form>
 
         <form

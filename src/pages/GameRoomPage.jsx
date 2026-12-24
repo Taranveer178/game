@@ -14,6 +14,7 @@ export default function GameRoomPage() {
   const roomsPath = user?.isGuest ? '/guest/rooms' : '/rooms';
   const [room, setRoom] = useState(null);
   const [payoutInfo, setPayoutInfo] = useState(null);
+  const [finishedMatchId, setFinishedMatchId] = useState(null);
   const [matchKey, setMatchKey] = useState(0);
   const [inviteMessage, setInviteMessage] = useState('');
   const [confirmLeave, setConfirmLeave] = useState(false);
@@ -27,8 +28,11 @@ export default function GameRoomPage() {
   }, [id]);
 
   const handleMatchEnd = useCallback(
-    async ({ didWin, isDraw, summary, matchId }) => {
-      if (!room || !user || user.isGuest) return;
+    async (result) => {
+      if (!room) return;
+      const { didWin, isDraw, summary, matchId } = result;
+      setFinishedMatchId(matchId || room.gameState?.matchId || room.id);
+      if (!user || user.isGuest) return;
       const res = await store.settleMatchPayout({
         room,
         userId: user.id,
@@ -45,8 +49,15 @@ export default function GameRoomPage() {
 
   const handleRematch = async () => {
     setPayoutInfo(null);
+    setFinishedMatchId(null);
     setMatchKey((k) => k + 1);
   };
+
+  useEffect(() => {
+    if (finishedMatchId && room?.gameState?.matchId && finishedMatchId !== room.gameState.matchId) {
+      setFinishedMatchId(null);
+    }
+  }, [finishedMatchId, room?.gameState?.matchId]);
 
   useEffect(() => {
     if (
@@ -58,8 +69,21 @@ export default function GameRoomPage() {
     }
   }, [payoutInfo?.matchId, room?.gameState?.matchId]);
 
-  const matchFinished = Boolean(room?.gameState?.finished || room?.gameState?.result);
+  const localMatchFinished = Boolean(
+    finishedMatchId &&
+    (!room?.gameState?.matchId || finishedMatchId === room.gameState.matchId)
+  );
+  const matchFinished = Boolean(
+    room?.status === 'finished' ||
+    room?.gameState?.finished ||
+    room?.gameState?.result ||
+    localMatchFinished
+  );
   const activeMatch = room?.status === 'playing' && room.players.length >= room.minPlayers && !matchFinished;
+
+  useEffect(() => {
+    if (matchFinished && confirmLeave) setConfirmLeave(false);
+  }, [confirmLeave, matchFinished]);
 
   const requestLeave = () => {
     if (activeMatch) {
@@ -111,7 +135,7 @@ export default function GameRoomPage() {
       if (!user.isGuest && (outcome.didForfeit || outcome.gameState?.forfeitedUserId === user.id)) {
         const winnerId = outcome.winnerId || outcome.gameState?.winnerId;
         const winner = outcome.room.players.find((player) => player.userId === winnerId);
-        const summary = `${user.username} left the match; ${winner?.username || 'The other player'} wins by forfeit.`;
+        const summary = `${user.username} left the game; ${winner?.username || 'The other player'} wins.`;
         await store.settleMatchPayout({
           room: outcome.room,
           userId: user.id,
@@ -185,7 +209,7 @@ export default function GameRoomPage() {
         </button>
       </div>
 
-      {confirmLeave && (
+      {confirmLeave && !matchFinished && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/55 p-4">
           <div
             role="dialog"
@@ -200,7 +224,7 @@ export default function GameRoomPage() {
               <div>
                 <h2 id="leave-room-title" className="font-display text-xl font-bold">Leave this match?</h2>
                 <p className="mt-1 text-sm leading-relaxed text-slate-300">
-                  If you leave now, you will be marked as a loss and the other player will automatically win.
+                  If you leave now, you lose this game and the other player wins.
                   {leaveDestination === '/__logout__' && ' You will be signed out after leaving the match.'}
                 </p>
               </div>
@@ -222,8 +246,8 @@ export default function GameRoomPage() {
                 className="min-h-11 rounded-xl border-b-4 border-rose-800 bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:opacity-50"
               >
                 {leaving
-                  ? leaveDestination === '/__logout__' ? 'Forfeiting & signing out…' : 'Leaving match…'
-                  : leaveDestination === '/__logout__' ? 'Forfeit & Sign Out' : 'Forfeit & Leave'}
+                  ? leaveDestination === '/__logout__' ? 'Leaving & signing out…' : 'Leaving game…'
+                  : leaveDestination === '/__logout__' ? 'Leave & Sign Out' : 'Leave Game'}
               </button>
             </div>
           </div>
